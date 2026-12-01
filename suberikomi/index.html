@@ -1,0 +1,769 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>スベリコミ｜パネルを滑らせ中央に滑り込め</title>
+<meta name="description" content="パネルを滑らせて、先に中央に滑り込んだほうが勝ち。1対1の読み合いパズルゲーム。ブラウザですぐにCPUと対戦できます。">
+<meta name="theme-color" content="#1b2131">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231b2131'/%3E%3Crect x='8' y='8' width='48' height='48' rx='10' fill='%23f3e6c8'/%3E%3Cpath d='M32 14l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1z' fill='%23f5b301'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="icon-180.png">
+<!-- SNSで共有されたときのカード表示 -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="スベリコミ">
+<meta property="og:description" content="パネルを滑らせて、先に中央に滑り込んだほうが勝ち。1対1の読み合いパズルゲーム。">
+<meta property="og:url" content="https://sigtanuki.github.io/suberikomi/">
+<meta property="og:image" content="https://sigtanuki.github.io/suberikomi/ogp.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root{
+  --bg:#1b2131; --board:#283047; --cell:#313a52; --text:#eef1f7; --muted:#9aa4bd;
+  --p0:#3b82f6; --p0-soft:rgba(59,130,246,.55); --p1:#ef4444; --p1-soft:rgba(239,68,68,.6);
+  --gold:#f5b301; --edge:#c7b083; --card:#252d42;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text)}
+body{
+  font-family:system-ui,-apple-system,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI",sans-serif;
+  -webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;
+  min-height:100dvh;display:flex;flex-direction:column;align-items:center;padding:10px 16px 28px;
+}
+.wrap{width:100%;max-width:440px}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+h1{font-size:21px;margin:6px 0;letter-spacing:.05em}
+h1 small{font-size:11px;color:var(--muted);font-weight:500;margin-left:6px;letter-spacing:0}
+.btn{
+  appearance:none;border:0;border-radius:10px;padding:9px 12px;font:inherit;font-size:14px;font-weight:700;
+  background:#343e59;color:var(--text);cursor:pointer;touch-action:manipulation;
+}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.primary{background:var(--p0);color:#fff}
+.btn.ghostbtn{background:transparent;border:1px solid #46506d}
+
+.players{display:flex;gap:8px;margin:8px 0 10px}
+.chip{flex:1;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;background:var(--card);
+  border:2px solid transparent;opacity:.55;transition:opacity .2s,border-color .2s}
+.chip.active{opacity:1}
+.chip.p0{color:var(--p0)} .chip.p1{color:var(--p1)}
+.chip.active{border-color:currentColor}
+.chip .dot{width:14px;height:14px;border-radius:50%;background:currentColor;flex:none}
+.chip .name{color:var(--text);font-weight:700;font-size:14px}
+.chip .sub{color:var(--muted);font-size:11px;margin-left:auto}
+
+#boardWrap{width:100%;aspect-ratio:1;background:var(--board);border-radius:18px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+#board{position:relative;width:100%;height:100%;touch-action:none}
+#board.noanim *{transition:none!important}
+.cell,.panel,.piece,.ghost{position:absolute;width:20%;height:20%}
+.cell{padding:3px}
+.cell::before{content:"";display:block;width:100%;height:100%;border-radius:10px;background:var(--cell)}
+.cell.goal::before{background:radial-gradient(circle,rgba(245,179,1,.28),rgba(245,179,1,.06) 70%);box-shadow:inset 0 0 0 2px rgba(245,179,1,.65)}
+.cell.goal::after{content:"★";position:absolute;inset:0;display:grid;place-items:center;color:var(--gold);font-size:clamp(18px,7vw,30px);opacity:.75}
+.coord{position:absolute;font-size:9px;color:#5d6888;pointer-events:none}
+
+.panel{padding:4px;z-index:2;transition:left .25s cubic-bezier(.25,.8,.35,1),top .25s cubic-bezier(.25,.8,.35,1)}
+.panel .face{width:100%;height:100%;border-radius:10px;background:linear-gradient(#fbf3de,#e9d8b1);
+  box-shadow:0 4px 0 var(--edge),0 6px 10px rgba(0,0,0,.35);transition:box-shadow .15s}
+.panel.reach{cursor:pointer}
+.panel.reach .face{background:linear-gradient(#e3eeff,#c7dcfb);outline:3px solid var(--p0-soft);outline-offset:1px}
+.panel.sel .face{background:linear-gradient(#e3eeff,#c7dcfb);outline:4px solid var(--p0);outline-offset:1px}
+.panel.locked .face{background:repeating-linear-gradient(135deg,#e9dcc0 0 6px,#d9c8a2 6px 12px)}
+.panel.last .face{outline:3px solid var(--p1-soft);outline-offset:1px}
+
+.piece{z-index:4;padding:3%;pointer-events:none;transition:left .25s cubic-bezier(.25,.8,.35,1),top .25s cubic-bezier(.25,.8,.35,1)}
+.piece .body{width:100%;height:100%;border-radius:50%;border:3px solid #fff;
+  box-shadow:0 3px 0 rgba(0,0,0,.25),0 6px 12px rgba(0,0,0,.35);position:relative}
+.piece.p0 .body{background:radial-gradient(circle at 35% 30%,#93c5fd,var(--p0) 60%,#1d4ed8)}
+.piece.p1 .body{background:radial-gradient(circle at 35% 30%,#fca5a5,var(--p1) 60%,#b91c1c)}
+.piece .body::after{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-weight:800;font-size:clamp(11px,3.4vw,15px)}
+.piece.p0 .body::after{content:"YOU"}
+.piece.p1 .body::after{content:"CPU"}
+.piece.winner .body{animation:glow 1s ease-in-out infinite alternate}
+@keyframes glow{from{box-shadow:0 0 0 0 rgba(245,179,1,.0),0 6px 12px rgba(0,0,0,.35)}to{box-shadow:0 0 0 8px rgba(245,179,1,.55),0 6px 12px rgba(0,0,0,.35)}}
+
+.ghost{z-index:1;padding:6px;pointer-events:none}
+.ghost::before{content:"";display:block;width:100%;height:100%;border-radius:10px;border:2px dashed var(--p0-soft)}
+.ghost.win::before{border-color:var(--gold);background:rgba(245,179,1,.15)}
+
+.arrow{position:absolute;z-index:6;width:12%;height:12%;border:0;padding:0;border-radius:50%;
+  background:var(--p0);color:#fff;display:grid;place-items:center;cursor:pointer;
+  box-shadow:0 3px 8px rgba(0,0,0,.4);touch-action:manipulation}
+.arrow.win{background:var(--gold);color:#3a2a00}
+.arrow svg{width:55%;height:55%}
+.arrow:active{filter:brightness(1.15)}
+
+#status{min-height:44px;margin:12px 0 8px;padding:10px 12px;border-radius:12px;background:var(--card);font-size:14px;line-height:1.5;text-align:center}
+#status b{color:var(--gold)}
+.controls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.controls .btn{flex:1;min-width:90px}
+
+.modal{position:fixed;inset:0;background:rgba(10,13,22,.72);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
+.modal.show{display:flex}
+.card{width:100%;max-width:400px;max-height:90dvh;overflow:auto;background:var(--card);border-radius:18px;padding:20px 18px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.card h2{margin:0 0 12px;font-size:20px;text-align:center}
+.card p,.card li{font-size:14px;line-height:1.7;color:#d7dcea}
+.card ol,.card ul{padding-left:20px;margin:6px 0}
+.label{font-size:13px;color:var(--muted);margin:14px 0 6px}
+.seg{display:flex;background:#1c2335;border-radius:12px;padding:4px;gap:4px}
+.seg button{flex:1;appearance:none;border:0;border-radius:9px;padding:10px 4px;background:transparent;color:var(--muted);font:inherit;font-weight:700;font-size:14px;cursor:pointer}
+.seg button.on{background:var(--p0);color:#fff}
+.card .actions{display:flex;gap:8px;margin-top:18px}
+.card .actions .btn{flex:1;padding:12px}
+.result-title{font-size:28px!important;margin-bottom:4px!important}
+.result-sub{text-align:center;color:var(--muted);font-size:14px;margin:0 0 4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>スベリコミ<small>SUBERIKOMI</small></h1>
+    <button class="btn ghostbtn" id="btnRules">ルール</button>
+  </header>
+
+  <div class="players">
+    <div class="chip p0" id="chip0"><span class="dot"></span><span class="name">あなた</span><span class="sub" id="sub0"></span></div>
+    <div class="chip p1" id="chip1"><span class="dot"></span><span class="name">CPU</span><span class="sub" id="sub1"></span></div>
+  </div>
+
+  <div id="boardWrap"><div id="board"></div></div>
+
+  <div id="status">　</div>
+
+  <div class="controls">
+    <button class="btn" id="btnUndo">1手もどす</button>
+    <button class="btn" id="btnNew">新しいゲーム</button>
+  </div>
+</div>
+
+<!-- 開始設定 -->
+<div class="modal" id="mStart">
+  <div class="card">
+    <h2>スベリコミ</h2>
+    <p style="text-align:center;margin:0">パネルを滑らせて、先に中央★に止まったほうが勝ち！</p>
+    <div class="label">先手</div>
+    <div class="seg" data-key="first">
+      <button data-v="player">あなた</button><button data-v="cpu">CPU</button><button data-v="random">ランダム</button>
+    </div>
+    <div class="label">CPUの強さ</div>
+    <div class="seg" data-key="level">
+      <button data-v="easy">かんたん</button><button data-v="normal">ふつう</button><button data-v="hard">むずかしい</button>
+    </div>
+    <div class="actions">
+      <button class="btn ghostbtn" id="btnRules2">ルール</button>
+      <button class="btn primary" id="btnStart">スタート</button>
+    </div>
+  </div>
+</div>
+
+<!-- ルール -->
+<div class="modal" id="mRules">
+  <div class="card">
+    <h2>ルール</h2>
+    <p>5×5の盤面で、あなた（青）とCPU（赤）が交互に手番を行います。<b>先に中央★のマスに自分の駒を止めたほうが勝ち</b>です。</p>
+    <p>各手番では次の2つを順に行います。</p>
+    <ol>
+      <li><b>移動（しなくてもOK）</b><br>駒を、辺でつながったパネル伝いに好きなだけ移動できます。相手の駒のマスには入れず、通り抜けもできません。</li>
+      <li><b>スライド（必ず行う）</b><br>駒が乗っているパネルを、上下左右どれか1方向に滑らせます。パネルは盤の端か、ほかのパネルにぶつかるまで止まりません。必ず1マス以上動かす必要があります。<br>ただし、<b>手番のはじめに乗っていたパネルは滑らせられません</b>（ほかに滑らせられるパネルがなければOK）。毎回、別のパネルに乗り換えてから滑らせましょう。</li>
+    </ol>
+    <p><b>操作方法</b></p>
+    <ul>
+      <li>光っているパネルをタップすると、駒がそこへ移動します。</li>
+      <li>駒のまわりの矢印をタップする（またはパネルをスワイプする）とスライドします。点線の枠がパネルの止まる位置です。</li>
+    </ul>
+    <div class="actions"><button class="btn primary" data-close="mRules">とじる</button></div>
+  </div>
+</div>
+
+<!-- 結果 -->
+<div class="modal" id="mResult">
+  <div class="card">
+    <h2 class="result-title" id="resTitle"></h2>
+    <p class="result-sub" id="resSub"></p>
+    <div class="actions">
+      <button class="btn ghostbtn" id="btnShare">Xでシェア</button>
+      <button class="btn ghostbtn" id="btnReview">盤面を見る</button>
+    </div>
+    <div class="actions" style="margin-top:8px">
+      <button class="btn primary" id="btnAgain">もう一度あそぶ</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// スベリコミ ゲームエンジン（ルール判定・CPU思考）
+// 盤面のマス番号: (行r, 列c) [1始まり] → index = (r-1)*5 + (c-1)。中央(3,3) = 12
+// パネル配置は 25bit のビットマスクで表す。
+// この関数は Web Worker でも使うため、外部の変数を参照しないこと。
+function createEngine() {
+  const CENTER = 12;
+  const DR = [-1, 1, 0, 0]; // 0:上 1:下 2:左 3:右
+  const DC = [0, 0, -1, 1];
+  const NB = new Int8Array(100);
+  for (let i = 0; i < 25; i++) {
+    const r = (i / 5) | 0, c = i % 5;
+    for (let d = 0; d < 4; d++) {
+      const nr = r + DR[d], nc = c + DC[d];
+      NB[i * 4 + d] = (nr < 0 || nr > 4 || nc < 0 || nc > 4) ? -1 : nr * 5 + nc;
+    }
+  }
+  const INIT_CELLS = [0, 1, 3, 4, 5, 9, 15, 19, 20, 21, 23, 24];
+  const INIT_PANELS = INIT_CELLS.reduce((m, i) => m | (1 << i), 0);
+
+  function popcnt(x) {
+    x = x - ((x >>> 1) & 0x55555555);
+    x = (x & 0x33333333) + ((x >>> 2) & 0x33333333);
+    return (((x + (x >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
+  }
+
+  // from から、パネル上を辺伝いに歩いて行けるマス（block=相手の駒のマスは通れない）
+  function reach(panels, from, block) {
+    let seen = 1 << from;
+    const st = [from];
+    while (st.length) {
+      const c = st.pop();
+      for (let d = 0; d < 4; d++) {
+        const n = NB[c * 4 + d];
+        if (n < 0 || n === block) continue;
+        const b = 1 << n;
+        if (!(panels & b) || (seen & b)) continue;
+        seen |= b;
+        st.push(n);
+      }
+    }
+    return seen;
+  }
+
+  // マス c のパネルを方向 d に滑らせたときの停止位置
+  function slideEnd(panels, c, d) {
+    let t = c;
+    for (;;) {
+      const n = NB[t * 4 + d];
+      if (n < 0 || (panels & (1 << n))) return t;
+      t = n;
+    }
+  }
+
+  // 合法手: {f: 移動先(スライド元)マス, d: 方向, t: 停止マス}
+  // me = 手番開始時に乗っているマス。
+  // ルール: スライドするのは今乗っているパネル以外。ほかに滑らせられるパネルがなければ今のパネルでもよい。
+  function genMoves(panels, me, opp) {
+    const r = reach(panels, me, opp);
+    const out = [];
+    for (let c = 0; c < 25; c++) {
+      if (c === me || !(r & (1 << c))) continue;
+      for (let d = 0; d < 4; d++) {
+        const t = slideEnd(panels, c, d);
+        if (t !== c) out.push({ f: c, d, t });
+      }
+    }
+    if (!out.length) {
+      for (let d = 0; d < 4; d++) {
+        const t = slideEnd(panels, me, d);
+        if (t !== me) out.push({ f: me, d, t });
+      }
+    }
+    return out;
+  }
+
+  function applyPanels(panels, m) {
+    return (panels & ~(1 << m.f)) | (1 << m.t);
+  }
+
+  // 中央へは3行目か3列目からしか届かない
+  const LINE_CELLS = [2, 7, 17, 22, 10, 11, 13, 14];
+  function lineCount(rmask) {
+    let n = 0;
+    for (const c of LINE_CELLS) if (rmask & (1 << c)) n++;
+    return n;
+  }
+
+  const WIN = 100000;
+  const INF = WIN + 1000;
+  // 難易度 = ふだんの読みの深さ + ミスの頻度
+  //   depth: ふだん何手先まで読むか
+  //   big:   大ミスの確率（完全にランダムな手。相手の即勝ちも見逃す）
+  //   small: 小ミスの確率（1手しか読まず、2手先以降の罠に気づかない）
+  //   noise: 同じくらいの手から選ぶときのばらつき
+  // 守りが強いゲームのため、強さは主にミスの頻度で決まる
+  const LEVELS = {
+    easy:   { depth: 2, big: 0.25, small: 0.45, noise: 30 },
+    normal: { depth: 4, big: 0,    small: 0.5,  noise: 4 },
+    hard:   { depth: 6, big: 0,    small: 0.12, noise: 0 },
+  };
+  const TIME_LIMIT = 1500; // 遅い端末でも待たせないための打ち切り時間(ms)
+
+  function pick(arr) { return arr[(Math.random() * arr.length) | 0]; }
+
+  function chooseMove(panels, me, opp, level) {
+    const moves = genMoves(panels, me, opp);
+    if (!moves.length) return null;
+    const L = (typeof level === 'object' && level) ? level : (LEVELS[level] || LEVELS.normal);
+    const roll = Math.random();
+    if (roll < L.big) return { move: pick(moves), score: 0, depth: 0, nodes: 0, mistake: 'big' };
+    const wins = moves.filter(m => m.t === CENTER);
+    if (wins.length) return { move: pick(wins), score: WIN, depth: 0, nodes: 0 };
+    const small = roll < L.big + L.small;
+    const cfg = small ? { depth: 1, noise: 40 } : { depth: L.depth, noise: L.noise };
+
+    const deadline = Date.now() + TIME_LIMIT;
+    const tt = new Map();
+    let stop = false, nodes = 0;
+
+    function evaluate(p, me, opp) {
+      const rm = reach(p, me, opp), ro = reach(p, opp, me);
+      const om = genMoves(p, opp, me);
+      let ow = 0;
+      for (const m of om) if (m.t === CENTER) ow++;
+      return -40 * Math.min(ow, 3)
+        + 3 * (popcnt(rm) - popcnt(ro))
+        + 2 * (lineCount(rm) - lineCount(ro));
+    }
+
+    function negamax(p, me, opp, depth, alpha, beta, ply) {
+      if ((++nodes & 1023) === 0 && Date.now() > deadline) stop = true;
+      if (stop) return 0;
+      const ms = genMoves(p, me, opp);
+      for (let i = 0; i < ms.length; i++) if (ms[i].t === CENTER) return WIN - ply;
+      if (!ms.length) return 0; // 起こらない想定（念のためパス扱い）
+      if (depth <= 0) return evaluate(p, me, opp);
+
+      const key = p * 1024 + me * 32 + opp;
+      const e = tt.get(key);
+      if (e) {
+        if (e.depth >= depth) {
+          if (e.flag === 0) return e.score;
+          if (e.flag === 1 && e.score >= beta) return e.score;
+          if (e.flag === 2 && e.score <= alpha) return e.score;
+        }
+        if (e.best > 0 && e.best < ms.length) {
+          const tmp = ms[0]; ms[0] = ms[e.best]; ms[e.best] = tmp;
+        }
+      }
+      const a0 = alpha;
+      let best = -INF, bi = 0;
+      for (let i = 0; i < ms.length; i++) {
+        const m = ms[i];
+        const s = -negamax(applyPanels(p, m), opp, m.t, depth - 1, -beta, -alpha, ply + 1);
+        if (stop) return 0;
+        if (s > best) { best = s; bi = i; }
+        if (s > alpha) alpha = s;
+        if (alpha >= beta) break;
+      }
+      if (tt.size > 1500000) tt.clear();
+      // bi は入れ替え後の並びでの番号なので、元の並びに戻して保存
+      let orig = bi;
+      if (e && e.best > 0 && e.best < ms.length) {
+        if (bi === 0) orig = e.best; else if (bi === e.best) orig = 0;
+      }
+      tt.set(key, { depth, score: best, flag: best <= a0 ? 2 : best >= beta ? 1 : 0, best: orig });
+      return best;
+    }
+
+    let order = moves.slice();
+    let scored = null, doneDepth = 0;
+    for (let depth = 1; depth <= cfg.depth; depth++) {
+      const cur = [];
+      let best = -INF;
+      for (const m of order) {
+        const lb = best === -INF ? -INF : best - cfg.noise - 1;
+        const s = -negamax(applyPanels(panels, m), opp, m.t, depth - 1, -INF, -lb, 1);
+        if (stop) break;
+        cur.push({ m, s });
+        if (s > best) best = s;
+      }
+      if (stop && scored) break;
+      scored = cur;
+      doneDepth = depth;
+      if (stop) break;
+      cur.sort((a, b) => b.s - a.s);
+      order = cur.map(x => x.m);
+      if (best >= WIN - 200 || best <= -WIN + 200) break; // 勝ち/負けが読み切れた
+    }
+
+    if (!scored || !scored.length) return { move: pick(moves), score: 0, depth: 0, nodes };
+    let bestVal = -Infinity, cands = [];
+    for (const x of scored) {
+      const v = x.s + Math.random() * cfg.noise;
+      if (cfg.noise === 0) {
+        if (x.s > bestVal) { bestVal = x.s; cands = [x]; }
+        else if (x.s === bestVal) cands.push(x);
+      } else if (v > bestVal) { bestVal = v; cands = [x]; }
+    }
+    const chosen = pick(cands);
+    return { move: chosen.m, score: chosen.s, depth: doneDepth, nodes };
+  }
+
+  return { CENTER, NB, DR, DC, INIT_CELLS, INIT_PANELS, reach, slideEnd, genMoves, applyPanels, chooseMove, WIN };
+}
+
+if (typeof module !== 'undefined') module.exports = { createEngine };
+</script>
+<script>
+(() => {
+'use strict';
+const E = createEngine();
+const CENTER = E.CENTER;
+const LEVEL_NAME = { easy: 'かんたん', normal: 'ふつう', hard: 'むずかしい' };
+// シェアに載せるゲームのURL（公開後に設定。itch.io などは埋め込み表示でURLが変わるため）
+const SHARE_URL = 'https://sigtanuki.github.io/suberikomi/';
+const $ = s => document.querySelector(s);
+const board = $('#board');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// ---------- 設定の保存（使えない環境でも動くように） ----------
+let settings = { first: 'player', level: 'normal' };
+try { Object.assign(settings, JSON.parse(localStorage.getItem('centerSlideSettings') || '{}')); } catch (e) {}
+function saveSettings() { try { localStorage.setItem('centerSlideSettings', JSON.stringify(settings)); } catch (e) {} }
+
+// ---------- CPU思考は Web Worker で（画面が固まらないように） ----------
+let worker = null;
+try {
+  const src = createEngine.toString() +
+    ';var E=createEngine();onmessage=function(e){var d=e.data;postMessage(E.chooseMove(d.panels,d.me,d.opp,d.level));};';
+  worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+} catch (e) { worker = null; }
+
+function askAI(panels, me, opp, level) {
+  return new Promise(resolve => {
+    const fallback = () => setTimeout(() => resolve(E.chooseMove(panels, me, opp, level)), 30);
+    if (!worker) return fallback();
+    const onMsg = e => { cleanup(); resolve(e.data); };
+    const onErr = () => { cleanup(); worker = null; fallback(); };
+    const cleanup = () => { worker.removeEventListener('message', onMsg); worker.removeEventListener('error', onErr); };
+    worker.addEventListener('message', onMsg);
+    worker.addEventListener('error', onErr);
+    worker.postMessage({ panels, me, opp, level });
+  });
+}
+
+// ---------- ゲーム状態 ----------
+// side 0 = あなた（右下からスタート）, side 1 = CPU（左上からスタート）
+let G = null;
+let busy = false;
+let panelEls = [], pieceEls = [], cellEls = [];
+
+function mask() { return G.panels.reduce((m, p) => m | (1 << p.cell), 0); }
+function panelAt(c) { return G.panels.find(p => p.cell === c); }
+function place(el, c) { el.style.left = (c % 5) * 20 + '%'; el.style.top = Math.floor(c / 5) * 20 + '%'; }
+
+function buildBoard() {
+  board.innerHTML = '';
+  cellEls = [];
+  for (let c = 0; c < 25; c++) {
+    const el = document.createElement('div');
+    el.className = 'cell' + (c === CENTER ? ' goal' : '');
+    place(el, c);
+    board.appendChild(el);
+    cellEls.push(el);
+  }
+  panelEls = G.panels.map(p => {
+    const el = document.createElement('div');
+    el.className = 'panel';
+    el.innerHTML = '<div class="face"></div>';
+    board.appendChild(el);
+    return el;
+  });
+  pieceEls = [0, 1].map(s => {
+    const el = document.createElement('div');
+    el.className = 'piece p' + s;
+    el.innerHTML = '<div class="body"></div>';
+    board.appendChild(el);
+    return el;
+  });
+}
+
+function renderPositions(noAnim) {
+  if (noAnim) board.classList.add('noanim');
+  G.panels.forEach((p, i) => place(panelEls[i], p.cell));
+  pieceEls.forEach((el, s) => place(el, G.pos[s]));
+  if (noAnim) { void board.offsetWidth; board.classList.remove('noanim'); }
+}
+
+function clearInteractive() {
+  board.querySelectorAll('.ghost,.arrow').forEach(el => el.remove());
+  panelEls.forEach(el => el.classList.remove('reach', 'sel', 'locked'));
+}
+
+const ARROW_SVG = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 4 L21 17 H3 Z"/></svg>';
+const ROT = [0, 180, -90, 90];
+
+function renderInteractive() {
+  clearInteractive();
+  panelEls.forEach((el, i) => el.classList.toggle('last', G.lastPanel === i && !G.over));
+  pieceEls.forEach((el, s) => el.classList.toggle('winner', G.over && G.winner === s));
+  if (G.phase !== 'player' || busy) return;
+  const m = mask();
+  const me = G.pos[0];
+  const legal = E.genMoves(m, G.turnStart, G.pos[1]); // 合法手は手番開始位置で決まる
+  const slidable = new Set(legal.map(x => x.f));
+  G.panels.forEach((p, i) => {
+    if (p.cell === me) panelEls[i].classList.add('sel');
+    else if (slidable.has(p.cell)) panelEls[i].classList.add('reach');
+    if (p.cell === G.turnStart && !slidable.has(p.cell)) panelEls[i].classList.add('locked');
+  });
+  const here = legal.filter(x => x.f === me);
+  setStatus(here.length
+    ? 'あなたの番です。矢印（またはスワイプ）でスライド。<br>青く光るパネルをタップすると乗り換えられます'
+    : me === G.turnStart
+      ? '今乗っているパネルは滑らせられません。<br>青く光るパネルに乗り換えてください'
+      : 'このパネルは滑らせられません。<br>青く光るパネルを選んでください');
+  for (const { d, t } of here) {
+    const g = document.createElement('div');
+    g.className = 'ghost' + (t === CENTER ? ' win' : '');
+    place(g, t);
+    board.appendChild(g);
+
+    const a = document.createElement('button');
+    a.className = 'arrow' + (t === CENTER ? ' win' : '');
+    a.setAttribute('aria-label', ['上', '下', '左', '右'][d] + 'へスライド');
+    a.innerHTML = ARROW_SVG;
+    a.firstChild.style.transform = 'rotate(' + ROT[d] + 'deg)';
+    const cx = (me % 5) * 20 + 10 + E.DC[d] * 10;
+    const cy = Math.floor(me / 5) * 20 + 10 + E.DR[d] * 10;
+    a.style.left = (cx - 6) + '%';
+    a.style.top = (cy - 6) + '%';
+    a.addEventListener('pointerdown', e => e.stopPropagation());
+    a.addEventListener('pointerup', e => e.stopPropagation());
+    a.addEventListener('click', e => { e.stopPropagation(); playerAct(me, d); });
+    board.appendChild(a);
+  }
+}
+
+function setStatus(html) { $('#status').innerHTML = html; }
+function renderChips() {
+  $('#chip0').classList.toggle('active', !G.over && G.turn === 0);
+  $('#chip1').classList.toggle('active', !G.over && G.turn === 1);
+  $('#sub0').textContent = G.first === 0 ? '先手' : '後手';
+  $('#sub1').textContent = (G.first === 1 ? '先手' : '後手') + '・' + LEVEL_NAME[G.level];
+  $('#btnUndo').disabled = busy || G.phase === 'cpu' || G.history.length === 0 ||
+    (G.phase === 'player' && G.history.length < 2 && G.pos[0] === G.turnStart);
+}
+
+// ---------- アニメーション ----------
+function bfsPath(m, from, to, block) {
+  const prev = new Array(25).fill(-1);
+  prev[from] = from;
+  const q = [from];
+  while (q.length) {
+    const c = q.shift();
+    if (c === to) break;
+    for (let d = 0; d < 4; d++) {
+      const n = E.NB[c * 4 + d];
+      if (n < 0 || n === block || prev[n] !== -1 || !(m & (1 << n))) continue;
+      prev[n] = c; q.push(n);
+    }
+  }
+  if (prev[to] === -1) return [];
+  const path = [];
+  for (let c = to; c !== from; c = prev[c]) path.push(c);
+  return path.reverse();
+}
+
+async function walk(side, to) {
+  const path = bfsPath(mask(), G.pos[side], to, G.pos[1 - side]);
+  const el = pieceEls[side];
+  el.style.transition = 'left .12s ease-out, top .12s ease-out';
+  for (const c of path) { place(el, c); await sleep(130); }
+  el.style.transition = '';
+  G.pos[side] = to;
+}
+
+async function slide(side, from, d) {
+  const m = mask();
+  const t = E.slideEnd(m, from, d);
+  const pi = G.panels.indexOf(panelAt(from));
+  const dist = Math.abs((t % 5) - (from % 5)) + Math.abs(Math.floor(t / 5) - Math.floor(from / 5));
+  const dur = Math.min(110 + dist * 75, 420);
+  const tr = `left ${dur}ms cubic-bezier(.25,.8,.35,1), top ${dur}ms cubic-bezier(.25,.8,.35,1)`;
+  panelEls[pi].style.transition = tr;
+  pieceEls[side].style.transition = tr;
+  G.panels[pi].cell = t;
+  G.pos[side] = t;
+  place(panelEls[pi], t);
+  place(pieceEls[side], t);
+  await sleep(dur + 40);
+  panelEls[pi].style.transition = '';
+  pieceEls[side].style.transition = '';
+  G.lastPanel = side === 1 ? pi : -1;
+  G.moves++;
+  return t;
+}
+
+// ---------- 進行 ----------
+function snapshot() { return { cells: G.panels.map(p => p.cell), pos: G.pos.slice(), moves: G.moves, lastPanel: G.lastPanel }; }
+function restore(s) {
+  s.cells.forEach((c, i) => G.panels[i].cell = c);
+  G.pos = s.pos.slice(); G.moves = s.moves; G.lastPanel = s.lastPanel;
+  G.over = false; G.winner = -1; G.turn = 0;
+  renderPositions(true);
+}
+
+function newGame() {
+  const first = settings.first === 'random' ? (Math.random() < 0.5 ? 0 : 1) : (settings.first === 'player' ? 0 : 1);
+  G = {
+    panels: E.INIT_CELLS.map((c, i) => ({ id: i, cell: c })),
+    pos: [24, 0], turn: first, first, level: settings.level,
+    history: [], moves: 0, over: false, winner: -1, phase: 'idle', lastPanel: -1, turnStart: 24,
+  };
+  busy = false;
+  buildBoard();
+  renderPositions(true);
+  nextTurn();
+}
+
+function nextTurn() {
+  if (G.turn === 0) beginPlayerTurn(); else cpuTurn();
+}
+
+function beginPlayerTurn() {
+  G.history.push(snapshot());
+  G.phase = 'player';
+  G.turnStart = G.pos[0];
+  const moves = E.genMoves(mask(), G.pos[0], G.pos[1]);
+  if (!moves.length) { // ルール上起こらない想定だが念のため
+    setStatus('動かせる手がないのでパスします');
+    G.turn = 1; setTimeout(nextTurn, 900); return;
+  }
+  renderInteractive(); renderChips();
+}
+
+async function playerAct(from, d) {
+  if (G.phase !== 'player' || busy) return;
+  const legal = E.genMoves(mask(), G.turnStart, G.pos[1]);
+  if (!legal.some(x => x.f === from && x.d === d)) return;
+  busy = true; clearInteractive(); renderChips();
+  if (from !== G.pos[0]) await walk(0, from);
+  const t = await slide(0, from, d);
+  busy = false;
+  if (t === CENTER) return gameOver(0);
+  G.turn = 1; nextTurn();
+}
+
+async function playerWalk(to) {
+  if (G.phase !== 'player' || busy || to === G.pos[0]) return;
+  if (!(E.reach(mask(), G.pos[0], G.pos[1]) & (1 << to))) return;
+  busy = true; clearInteractive();
+  await walk(0, to);
+  busy = false;
+  renderInteractive(); renderChips();
+}
+
+async function cpuTurn() {
+  G.phase = 'cpu'; busy = true;
+  renderInteractive(); renderChips();
+  setStatus('CPUが考えています…');
+  const t0 = Date.now();
+  const res = await askAI(mask(), G.pos[1], G.pos[0], G.level);
+  const wait = 550 - (Date.now() - t0);
+  if (wait > 0) await sleep(wait);
+  if (!G || G.phase !== 'cpu') return; // 途中で新しいゲームが始まった
+  if (!res || !res.move) {
+    setStatus('CPUは動かせる手がないのでパスします');
+    busy = false; G.turn = 0; setTimeout(nextTurn, 900); return;
+  }
+  const { f, d } = res.move;
+  setStatus('CPUの番です');
+  if (f !== G.pos[1]) { await walk(1, f); await sleep(120); }
+  const t = await slide(1, f, d);
+  busy = false;
+  if (t === CENTER) return gameOver(1);
+  G.turn = 0; nextTurn();
+}
+
+function gameOver(winner) {
+  G.over = true; G.winner = winner; G.phase = 'over';
+  renderInteractive(); renderChips();
+  const turns = Math.ceil(G.moves / 2);
+  setStatus(winner === 0 ? '<b>あなたの勝ち！</b>' : 'CPUの勝ち…');
+  $('#resTitle').textContent = winner === 0 ? 'あなたの勝ち！' : 'CPUの勝ち…';
+  $('#resSub').textContent = `CPU「${LEVEL_NAME[G.level]}」・${G.first === 0 ? '先手' : '後手'}・${turns}手目で決着`;
+  setTimeout(() => $('#mResult').classList.add('show'), 700);
+}
+
+function undo() {
+  if (busy || G.phase === 'cpu') return;
+  if (G.phase === 'player' && G.pos[0] !== G.turnStart) { // 移動だけ取り消す
+    G.pos[0] = G.turnStart; renderPositions(true); renderInteractive(); renderChips(); return;
+  }
+  if (G.phase === 'player') {
+    if (G.history.length < 2) return;
+    G.history.pop();
+  }
+  const s = G.history.pop();
+  if (!s) return;
+  $('#mResult').classList.remove('show');
+  restore(s);
+  beginPlayerTurn();
+}
+
+// ---------- 入力（タップ・スワイプ） ----------
+let down = null;
+function cellFromPoint(x, y) {
+  const r = board.getBoundingClientRect();
+  const c = Math.floor((x - r.left) / r.width * 5), rr = Math.floor((y - r.top) / r.height * 5);
+  if (c < 0 || c > 4 || rr < 0 || rr > 4) return -1;
+  return rr * 5 + c;
+}
+board.addEventListener('pointerdown', e => {
+  if (e.target.closest('.arrow')) return;
+  down = { x: e.clientX, y: e.clientY, cell: cellFromPoint(e.clientX, e.clientY) };
+});
+board.addEventListener('pointerup', e => {
+  if (!down || e.target.closest('.arrow')) { down = null; return; }
+  const dx = e.clientX - down.x, dy = e.clientY - down.y;
+  const start = down.cell; down = null;
+  if (!G || G.phase !== 'player' || busy || start < 0) return;
+  const dist = Math.max(Math.abs(dx), Math.abs(dy));
+  if (dist > 24) { // スワイプ
+    const d = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 2 : 3) : (dy < 0 ? 0 : 1);
+    playerAct(start, d);
+  } else {
+    playerWalk(start);
+  }
+});
+board.addEventListener('pointercancel', () => { down = null; });
+
+// ---------- モーダル・ボタン ----------
+function syncSeg() {
+  document.querySelectorAll('.seg').forEach(seg => {
+    seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', settings[seg.dataset.key] === b.dataset.v));
+  });
+}
+document.querySelectorAll('.seg').forEach(seg => {
+  seg.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    settings[seg.dataset.key] = b.dataset.v; saveSettings(); syncSeg();
+  });
+});
+const show = id => $('#' + id).classList.add('show');
+const hide = id => $('#' + id).classList.remove('show');
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => hide(b.dataset.close)));
+$('#btnRules').addEventListener('click', () => show('mRules'));
+$('#btnRules2').addEventListener('click', () => show('mRules'));
+$('#btnStart').addEventListener('click', () => { hide('mStart'); newGame(); });
+$('#btnNew').addEventListener('click', () => { syncSeg(); show('mStart'); });
+$('#btnAgain').addEventListener('click', () => { hide('mResult'); syncSeg(); show('mStart'); });
+$('#btnReview').addEventListener('click', () => hide('mResult'));
+$('#btnUndo').addEventListener('click', undo);
+$('#btnShare').addEventListener('click', () => {
+  const won = G.winner === 0;
+  const text = `スベリコミでCPU「${LEVEL_NAME[G.level]}」に${won ? '勝利！' : '負けた…'}（${Math.ceil(G.moves / 2)}手目で決着）`;
+  let url = 'https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + '&hashtags=' + encodeURIComponent('スベリコミ');
+  const shareUrl = SHARE_URL || (/^https?:/.test(location.href) ? location.href.split('#')[0] : '');
+  if (shareUrl) url += '&url=' + encodeURIComponent(shareUrl);
+  window.open(url, '_blank', 'noopener');
+});
+
+// 開始時：盤面を表示した状態で設定画面を出す
+G = { panels: E.INIT_CELLS.map((c, i) => ({ id: i, cell: c })), pos: [24, 0], turn: 0, first: 0,
+  level: settings.level, history: [], moves: 0, over: false, winner: -1, phase: 'idle', lastPanel: -1, turnStart: 24 };
+buildBoard(); renderPositions(true); renderChips();
+setStatus('設定を選んでスタートしてください');
+syncSeg(); show('mStart');
+
+// デバッグ・検証用
+window.__centerSlide = { E, get G() { return G; } };
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+# 公開するものだけを許可する方式（新しいゲームを公開するときは下に1行追加）
+/*
+!/.gitignore
+!/.nojekyll
+!/index.html
+!/suberikomi/
