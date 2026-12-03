@@ -67,7 +67,6 @@ h1 small{font-size:11px;color:var(--muted);font-weight:500;margin-left:6px;lette
 .panel.reach{cursor:pointer}
 .panel.reach .face{background:linear-gradient(#e3eeff,#c7dcfb);outline:3px solid var(--p0-soft);outline-offset:1px}
 .panel.sel .face{background:linear-gradient(#e3eeff,#c7dcfb);outline:4px solid var(--p0);outline-offset:1px}
-.panel.locked .face{background:repeating-linear-gradient(135deg,#e9dcc0 0 6px,#d9c8a2 6px 12px)}
 .panel.last .face{outline:3px solid var(--p1-soft);outline-offset:1px}
 
 .piece{z-index:4;padding:3%;pointer-events:none;transition:left .25s cubic-bezier(.25,.8,.35,1),top .25s cubic-bezier(.25,.8,.35,1)}
@@ -144,10 +143,6 @@ h1 small{font-size:11px;color:var(--muted);font-weight:500;margin-left:6px;lette
     <div class="seg" data-key="first">
       <button data-v="player">あなた</button><button data-v="cpu">CPU</button><button data-v="random">ランダム</button>
     </div>
-    <div class="label">CPUの強さ</div>
-    <div class="seg" data-key="level">
-      <button data-v="easy">かんたん</button><button data-v="normal">ふつう</button><button data-v="hard">むずかしい</button>
-    </div>
     <div class="actions">
       <button class="btn ghostbtn" id="btnRules2">ルール</button>
       <button class="btn primary" id="btnStart">スタート</button>
@@ -163,7 +158,7 @@ h1 small{font-size:11px;color:var(--muted);font-weight:500;margin-left:6px;lette
     <p>各手番では次の2つを順に行います。</p>
     <ol>
       <li><b>移動（しなくてもOK）</b><br>駒を、辺でつながったパネル伝いに好きなだけ移動できます。相手の駒のマスには入れず、通り抜けもできません。</li>
-      <li><b>スライド（必ず行う）</b><br>駒が乗っているパネルを、上下左右どれか1方向に滑らせます。パネルは盤の端か、ほかのパネルにぶつかるまで止まりません。必ず1マス以上動かす必要があります。<br>ただし、<b>手番のはじめに乗っていたパネルは滑らせられません</b>（ほかに滑らせられるパネルがなければOK）。毎回、別のパネルに乗り換えてから滑らせましょう。</li>
+      <li><b>スライド（必ず行う）</b><br>駒が乗っているパネルを、上下左右どれか1方向に滑らせます。パネルは盤の端か、ほかのパネルにぶつかるまで止まりません。必ず1マス以上動かす必要があります。</li>
     </ol>
     <p><b>操作方法</b></p>
     <ul>
@@ -245,21 +240,14 @@ function createEngine() {
 
   // 合法手: {f: 移動先(スライド元)マス, d: 方向, t: 停止マス}
   // me = 手番開始時に乗っているマス。
-  // ルール: スライドするのは今乗っているパネル以外。ほかに滑らせられるパネルがなければ今のパネルでもよい。
   function genMoves(panels, me, opp) {
     const r = reach(panels, me, opp);
     const out = [];
     for (let c = 0; c < 25; c++) {
-      if (c === me || !(r & (1 << c))) continue;
+      if (!(r & (1 << c))) continue;
       for (let d = 0; d < 4; d++) {
         const t = slideEnd(panels, c, d);
         if (t !== c) out.push({ f: c, d, t });
-      }
-    }
-    if (!out.length) {
-      for (let d = 0; d < 4; d++) {
-        const t = slideEnd(panels, me, d);
-        if (t !== me) out.push({ f: me, d, t });
       }
     }
     return out;
@@ -279,17 +267,12 @@ function createEngine() {
 
   const WIN = 100000;
   const INF = WIN + 1000;
-  // 難易度 = ふだんの読みの深さ + ミスの頻度
-  //   depth: ふだん何手先まで読むか
-  //   big:   大ミスの確率（完全にランダムな手。相手の即勝ちも見逃す）
-  //   small: 小ミスの確率（1手しか読まず、2手先以降の罠に気づかない）
+  // CPUの強さ（1種類に固定）
+  //   depth: 何手先まで読むか（2 = 自分の手と、それに対する相手の手まで）
+  //   big:   大ミスの確率（完全にランダムな手）
+  //   small: 小ミスの確率（1手しか読まない）
   //   noise: 同じくらいの手から選ぶときのばらつき
-  // 守りが強いゲームのため、強さは主にミスの頻度で決まる
-  const LEVELS = {
-    easy:   { depth: 2, big: 0.25, small: 0.45, noise: 30 },
-    normal: { depth: 4, big: 0,    small: 0.5,  noise: 4 },
-    hard:   { depth: 6, big: 0,    small: 0.12, noise: 0 },
-  };
+  const CPU_LEVEL = { depth: 2, big: 0, small: 0, noise: 0 };
   const TIME_LIMIT = 1500; // 遅い端末でも待たせないための打ち切り時間(ms)
 
   function pick(arr) { return arr[(Math.random() * arr.length) | 0]; }
@@ -297,7 +280,7 @@ function createEngine() {
   function chooseMove(panels, me, opp, level) {
     const moves = genMoves(panels, me, opp);
     if (!moves.length) return null;
-    const L = (typeof level === 'object' && level) ? level : (LEVELS[level] || LEVELS.normal);
+    const L = (typeof level === 'object' && level) ? level : CPU_LEVEL;
     const roll = Math.random();
     if (roll < L.big) return { move: pick(moves), score: 0, depth: 0, nodes: 0, mistake: 'big' };
     const wins = moves.filter(m => m.t === CENTER);
@@ -403,7 +386,6 @@ if (typeof module !== 'undefined') module.exports = { createEngine };
 'use strict';
 const E = createEngine();
 const CENTER = E.CENTER;
-const LEVEL_NAME = { easy: 'かんたん', normal: 'ふつう', hard: 'むずかしい' };
 // シェアに載せるゲームのURL（公開後に設定。itch.io などは埋め込み表示でURLが変わるため）
 const SHARE_URL = 'https://sigtanuki.github.io/suberikomi/';
 const $ = s => document.querySelector(s);
@@ -411,7 +393,7 @@ const board = $('#board');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // ---------- 設定の保存（使えない環境でも動くように） ----------
-let settings = { first: 'player', level: 'normal' };
+let settings = { first: 'player' };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('centerSlideSettings') || '{}')); } catch (e) {}
 function saveSettings() { try { localStorage.setItem('centerSlideSettings', JSON.stringify(settings)); } catch (e) {} }
 
@@ -481,7 +463,7 @@ function renderPositions(noAnim) {
 
 function clearInteractive() {
   board.querySelectorAll('.ghost,.arrow').forEach(el => el.remove());
-  panelEls.forEach(el => el.classList.remove('reach', 'sel', 'locked'));
+  panelEls.forEach(el => el.classList.remove('reach', 'sel'));
 }
 
 const ARROW_SVG = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 4 L21 17 H3 Z"/></svg>';
@@ -499,14 +481,11 @@ function renderInteractive() {
   G.panels.forEach((p, i) => {
     if (p.cell === me) panelEls[i].classList.add('sel');
     else if (slidable.has(p.cell)) panelEls[i].classList.add('reach');
-    if (p.cell === G.turnStart && !slidable.has(p.cell)) panelEls[i].classList.add('locked');
   });
   const here = legal.filter(x => x.f === me);
   setStatus(here.length
-    ? 'あなたの番です。矢印（またはスワイプ）でスライド。<br>青く光るパネルをタップすると乗り換えられます'
-    : me === G.turnStart
-      ? '今乗っているパネルは滑らせられません。<br>青く光るパネルに乗り換えてください'
-      : 'このパネルは滑らせられません。<br>青く光るパネルを選んでください');
+    ? 'あなたの番です。矢印（またはスワイプ）でスライド。<br>青く光るパネルをタップすると移動できます'
+    : 'ここからはスライドできません。<br>青く光るパネルをタップして移動してください');
   for (const { d, t } of here) {
     const g = document.createElement('div');
     g.className = 'ghost' + (t === CENTER ? ' win' : '');
@@ -534,7 +513,7 @@ function renderChips() {
   $('#chip0').classList.toggle('active', !G.over && G.turn === 0);
   $('#chip1').classList.toggle('active', !G.over && G.turn === 1);
   $('#sub0').textContent = G.first === 0 ? '先手' : '後手';
-  $('#sub1').textContent = (G.first === 1 ? '先手' : '後手') + '・' + LEVEL_NAME[G.level];
+  $('#sub1').textContent = G.first === 1 ? '先手' : '後手';
   $('#btnUndo').disabled = busy || G.phase === 'cpu' || G.history.length === 0 ||
     (G.phase === 'player' && G.history.length < 2 && G.pos[0] === G.turnStart);
 }
@@ -602,7 +581,7 @@ function newGame() {
   const first = settings.first === 'random' ? (Math.random() < 0.5 ? 0 : 1) : (settings.first === 'player' ? 0 : 1);
   G = {
     panels: E.INIT_CELLS.map((c, i) => ({ id: i, cell: c })),
-    pos: [24, 0], turn: first, first, level: settings.level,
+    pos: [24, 0], turn: first, first,
     history: [], moves: 0, over: false, winner: -1, phase: 'idle', lastPanel: -1, turnStart: 24,
   };
   busy = false;
@@ -653,7 +632,7 @@ async function cpuTurn() {
   renderInteractive(); renderChips();
   setStatus('CPUが考えています…');
   const t0 = Date.now();
-  const res = await askAI(mask(), G.pos[1], G.pos[0], G.level);
+  const res = await askAI(mask(), G.pos[1], G.pos[0]);
   const wait = 550 - (Date.now() - t0);
   if (wait > 0) await sleep(wait);
   if (!G || G.phase !== 'cpu') return; // 途中で新しいゲームが始まった
@@ -676,7 +655,7 @@ function gameOver(winner) {
   const turns = Math.ceil(G.moves / 2);
   setStatus(winner === 0 ? '<b>あなたの勝ち！</b>' : 'CPUの勝ち…');
   $('#resTitle').textContent = winner === 0 ? 'あなたの勝ち！' : 'CPUの勝ち…';
-  $('#resSub').textContent = `CPU「${LEVEL_NAME[G.level]}」・${G.first === 0 ? '先手' : '後手'}・${turns}手目で決着`;
+  $('#resSub').textContent = `${G.first === 0 ? '先手' : '後手'}・${turns}手目で決着`;
   setTimeout(() => $('#mResult').classList.add('show'), 700);
 }
 
@@ -747,7 +726,7 @@ $('#btnReview').addEventListener('click', () => hide('mResult'));
 $('#btnUndo').addEventListener('click', undo);
 $('#btnShare').addEventListener('click', () => {
   const won = G.winner === 0;
-  const text = `スベリコミでCPU「${LEVEL_NAME[G.level]}」に${won ? '勝利！' : '負けた…'}（${Math.ceil(G.moves / 2)}手目で決着）`;
+  const text = `スベリコミでCPUに${won ? '勝利！' : '負けた…'}（${Math.ceil(G.moves / 2)}手目で決着）`;
   let url = 'https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + '&hashtags=' + encodeURIComponent('スベリコミ');
   const shareUrl = SHARE_URL || (/^https?:/.test(location.href) ? location.href.split('#')[0] : '');
   if (shareUrl) url += '&url=' + encodeURIComponent(shareUrl);
@@ -756,7 +735,7 @@ $('#btnShare').addEventListener('click', () => {
 
 // 開始時：盤面を表示した状態で設定画面を出す
 G = { panels: E.INIT_CELLS.map((c, i) => ({ id: i, cell: c })), pos: [24, 0], turn: 0, first: 0,
-  level: settings.level, history: [], moves: 0, over: false, winner: -1, phase: 'idle', lastPanel: -1, turnStart: 24 };
+  history: [], moves: 0, over: false, winner: -1, phase: 'idle', lastPanel: -1, turnStart: 24 };
 buildBoard(); renderPositions(true); renderChips();
 setStatus('設定を選んでスタートしてください');
 syncSeg(); show('mStart');
