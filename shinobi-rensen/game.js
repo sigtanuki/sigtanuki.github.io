@@ -856,7 +856,6 @@ function headerHtml() {
       <button class="btn small" data-act="sound">SE ${SFX.isOn() ? 'ON' : 'OFF'}</button>
       <button class="btn small" data-act="bgm">BGM ${BGM.isOn() ? 'ON' : 'OFF'}</button>
       <button class="btn small" data-act="rules">遊び方</button>
-      <button class="btn small danger" data-act="surrender">降参</button>
     </div>
     <div class="stat grow"><span class="label">宝具</span><span class="val small">${
       S.treasures.length ? S.treasures.map(k => `<button class="chip ${k === 'kanpa' && S.kanpaUsed ? 'used' : ''}" data-act="info" data-kind="treasure" data-key="${k}">${iconImg(k, 'chip-icon')}${esc(TREASURES[k].name)}</button>`).join('') : '<span class="mute">なし</span>'
@@ -893,6 +892,7 @@ function renderBattle() {
     ${fieldHtml()}
     <div class="recent-log ${inspectedFoe() ? 'inspect' : ''}">${logBoxHtml()}</div>
     ${inventoryHtml(true)}
+    <div class="inv-foot"><button class="tool surrender" data-act="surrender">降参</button></div>
   </main>`;
 }
 
@@ -902,7 +902,7 @@ function rewardCards(act) {
       <span class="grp">${{ C: 'コモン', UC: 'アンコモン', R: 'レア' }[o.group]}</span>
       ${Object.entries(o.items).map(([k, n]) => {
         const over = S.inv[k] + n - CONFIG.maxPerTool;
-        return `<span class="item">${iconImg(k, 'item-icon')}<b>${esc(TOOLS[k].name)}</b> ×${n}${over > 0 ? `<em class="over">上限で${Math.min(over, n)}個あふれる</em>` : ''}<small>${esc(TOOLS[k].desc)}</small></span>`;
+        return `<span class="item">${iconImg(k, 'item-icon')}<span class="itxt"><b>${esc(TOOLS[k].name)}</b> ×${n}${over > 0 ? `<em class="over">上限で${Math.min(over, n)}個あふれる</em>` : ''}<small>${esc(TOOLS[k].desc)}</small></span></span>`;
       }).join('')}
     </button>`).join('')}</div>`;
 }
@@ -932,8 +932,9 @@ function renderTreasure() {
     <div class="choices">${S.treasureOptions.map(k => `
       <button class="choice g-T" data-act="treasure" data-key="${k}">
         <span class="grp">宝具</span>
-        <span class="item">${iconImg(k, 'item-icon')}<b>${esc(TREASURES[k].name)}</b><small>${esc(TREASURES[k].desc)}</small></span>
+        <span class="item">${iconImg(k, 'item-icon')}<span class="itxt"><b>${esc(TREASURES[k].name)}</b><small>${esc(TREASURES[k].desc)}</small></span></span>
       </button>`).join('')}</div>
+    <h3>現在の所持忍具</h3>${inventoryHtml(false)}
   </main>`;
 }
 
@@ -975,17 +976,24 @@ function renderTitle() {
   return `
   <main class="center title">
     <h1>忍び連戦</h1>
-    <p>忍具はすべて使い切り。切らさずに${CONFIG.clearAt}戦を勝ち抜け。${CONFIG.finalAt}戦で完全制覇。</p>
-    <p>最高記録：${b} 勝${badge}</p>
+    <p>忍具はすべて使い切り。切らさずに${CONFIG.clearAt}戦を勝ち抜け。</p>
+    <p>あなたの最高記録：${b} 勝${badge}</p>
     <div class="row"><button class="btn primary" data-act="start">出陣</button><button class="btn" data-act="rules">遊び方</button><button class="btn" data-act="history">ランの記録</button><button class="btn" data-act="sound">SE ${SFX.isOn() ? 'ON' : 'OFF'}</button><button class="btn" data-act="bgm">BGM ${BGM.isOn() ? 'ON' : 'OFF'}</button></div>
     <p class="credit">音楽：<a href="https://maou.audio/" target="_blank" rel="noopener">魔王魂</a></p>
   </main>`;
 }
 
 // ---------- 遊び方（2ページ） ----------
+const RULES_SEEN_KEY = 'shinobi-rensen-rules-seen';
 function rulesHtml(page) {
+  localStorage.setItem(RULES_SEEN_KEY, '1');
   const body = page === 1 ? `
     <h2>遊び方 <small class="mute">1 / 2</small></h2>
+    <h3>操作</h3>
+    <ul>
+      <li>忍具をタップで説明、敵へドラッグで使う（全体向けは敵のいる場所へ）。</li>
+      <li>敵をタップ（PCはマウスを乗せる）で特性を表示。</li>
+    </ul>
     <h3>基本ルール</h3>
     <ul>
       <li>忍具で敵を全滅させれば勝ち。敵は攻撃してこないが、<b>忍具が尽きたら負け</b>。</li>
@@ -997,11 +1005,6 @@ function rulesHtml(page) {
     <ul>
       <li>毒：忍具を使うたびに、毒の数だけダメージ。重ねるほど増える。</li>
       <li>煙玉：この戦闘の直撃ダメージ×2（重ねるごとに倍）。毒には乗らない。</li>
-    </ul>
-    <h3>操作</h3>
-    <ul>
-      <li>忍具をタップで説明、敵へドラッグで使う（全体向けは敵のいる場所へ）。</li>
-      <li>敵をタップ（PCはマウスを乗せる）で特性を表示。</li>
     </ul>` : `
     <h2>遊び方 <small class="mute">2 / 2</small></h2>
     <h3>ダメージ計算の順番</h3>
@@ -1017,7 +1020,7 @@ function rulesHtml(page) {
     <div class="modal-nav">
       ${page === 2 ? '<button class="btn" data-act="rulesPage" data-page="1">← 前へ</button>' : '<span></span>'}
       <button class="btn" data-act="closeRules">閉じる</button>
-      ${page === 1 ? '<button class="btn primary" data-act="rulesPage" data-page="2">次へ →</button>' : '<span></span>'}
+      ${page === 1 ? '<button class="btn next" data-act="rulesPage" data-page="2">次へ →</button>' : '<span></span>'}
     </div>
   </div></div>`;
 }
@@ -1041,10 +1044,10 @@ function treasureInfo(key) {
 function modalHtml() {
   if (!modal) return '';
   if (modal.kind === 'info') return `
-  <div class="modal" data-act="closeModal"><div class="modal-body small">
+  <div class="modal" data-act="closeModal"><div class="modal-body small" data-act="closeModal">
     <h2 class="info-title">${modal.icon ? iconImg(modal.icon, 'info-icon') : ''}${esc(modal.title)}</h2>
     ${modal.lines.map(l => `<p>${esc(l)}</p>`).join('')}
-    <div class="modal-nav"><span></span><button class="btn primary" data-act="closeModal">閉じる</button><span></span></div>
+    <p class="tap-close">（タップで閉じる）</p>
   </div></div>`;
   return `
   <div class="modal" data-act="closeModal"><div class="modal-body small">
@@ -1078,7 +1081,12 @@ $app.addEventListener('click', ev => {
   if (el.classList.contains('modal') && ev.target.closest('.modal-body')) return;
   const act = el.dataset.act;
   switch (act) {
-    case 'start': SFX.play('win'); newRun(); break;
+    case 'start':
+      SFX.play('win');
+      // 初めての出陣（遊び方を一度も見ていない・記録もない）なら、戦闘の上に遊び方を出す
+      if (!localStorage.getItem(RULES_SEEN_KEY) && !loadRuns().length && !best()) showRules = 1;
+      newRun();
+      break;
     case 'title': S = null; showHistory = false; render(); break;
     case 'history': showHistory = true; openRun = null; render(); break;
     case 'closeHistory': showHistory = false; render(); break;

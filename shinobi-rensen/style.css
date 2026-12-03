@@ -388,3 +388,35 @@ body::before {
 /* タイトル画面の隅のクレジット */
 .credit { position: fixed; right: 12px; bottom: 8px; margin: 0; font-size: 11px; color: var(--mute); }
 .credit a { color: inherit; }
+
+/* 報酬・宝具の中身：アイコンを左、名前と説明を右に */
+.item { display: flex; align-items: flex-start; gap: 8px; }
+.item .item-icon { margin: 0; }
+.itxt { min-width: 0; }
+/* 降参ボタン：忍具スロットと同じ大きさ。スロットの下の右端（広い画面では画面の右下に固定） */
+.inv-foot { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 540px; margin: 8px auto 0; }
+.tool.surrender { grid-column: 3; min-height: 50px; display: flex; align-items: center; justify-content: center; border-left-color: #7a3a36; color: #e88; font-weight: bold; }
+@media (min-width: 1000px) {
+  .inv-foot { margin: 0; }
+  .tool.surrender { position: fixed; right: 16px; bottom: 16px; width: 175px; z-index: 5; }
+}
+/* 遊び方の「次へ」は赤にしない */
+.btn.next { border-color: var(--gold); color: var(--gold); }
+/* 強敵・宝具の説明：どこをタップしても閉じる */
+.modal-body[data-act] { cursor: pointer; }
+.tap-close { text-align: center; color: var(--mute); font-size: 12px; margin: 12px 0 0; }
+@media (max-width: 600px) {
+  /* タイトルのボタンは縦に並べる */
+  .title .row { flex-direction: column; align-items: center; gap: 8px; }
+  .title .row .btn { width: 200px; }
+  .inv-foot { gap: 6px; margin-top: 6px; }
+  .tool.surrender { min-height: 46px; }
+  /* 報酬・宝具：枠を低く、複数の忍具は横に並べる */
+  .choices { gap: 8px; }
+  .choice { position: relative; flex: none; flex-direction: row; gap: 8px; padding: 8px 10px; }
+  .choice:hover { transform: none; }
+  .choice .grp { position: absolute; top: 3px; right: 8px; font-size: 10px; }
+  .choice .item { flex: 1 1 0; min-width: 0; gap: 6px; line-height: 1.35; }
+  .choice .item b { font-size: 14px; }
+  .choice .item small { font-size: 10.5px; }
+}
