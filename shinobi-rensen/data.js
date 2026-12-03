@@ -111,23 +111,23 @@ const ENEMY_GROUPS = [
   ] },
   { battles: [8, 9], parties: [
     { members: [['kamaitachi', 21]] },
-    { members: [['kengo', 11]] },
+    { members: [['kengo', 12]] },
     { members: [['yukionna', 10], ['kasha', 12]] },
-    { members: [['kanibozu', 17]] },
-    { members: [['fushi', 6], ['jorougumo', 7, { spawnHp: 2 }]] }
+    { members: [['kanibozu', 20]] },
+    { members: [['fushi', 7], ['jorougumo', 7, { spawnHp: 3 }]] }
   ] },
   { battles: [11, 12], parties: [
     { members: [['tanuki', 25]] },
     { members: [['rei', 8], ['yoroi', 8]] },
-    { members: [['nobushi', 6], ['nobushi', 7], ['nobushi', 7], ['nobushi', 8]] },
-    { members: [['iwaoni', 13]] },
-    { members: [['tateoni', 5], ['nezumi', 5]] }
+    { members: [['nobushi', 7], ['nobushi', 8], ['nobushi', 8], ['nobushi', 9]] },
+    { members: [['iwaoni', 15]] },
+    { members: [['tateoni', 5], ['nezumi', 7]] }
   ] },
   { battles: [13, 14], parties: [
-    { members: [['kamaitachi', 11], ['kengo', 9]] },
+    { members: [['kamaitachi', 11], ['kengo', 12]] },
     { members: [['yukionna', 8], ['kasha', 9], ['rei', 6]] },
-    { members: [['tateoni', 6], ['nobushi', 8], ['yoroi', 9]] },
-    { members: [['komainu', 30]] }
+    { members: [['tateoni', 7], ['nobushi', 9], ['yoroi', 10]] },
+    { members: [['komainu', 34]] }
   ] }
 ];
 

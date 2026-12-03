@@ -112,9 +112,10 @@ function startBattle() {
   const isBoss = isBossBattle(no);
   const bossKey = isBoss ? S.nextBoss : null;
   const enemies = isBoss ? makeBoss(bossKey) : rollParty(no);
-  S.battle = { no, enemies, isBoss, bossKey, smoke: 0, orochiKills: 0, actionDealt: new Map(), killsThisAction: 0, makibishiUsed: false, stolen: {}, fx: { hits: {}, lines: [], shown: false } };
+  S.battle = { no, enemies, isBoss, bossKey, smoke: 0, orochiKills: 0, actionDealt: new Map(), killsThisAction: 0, makibishiUsed: false, stolen: {}, fx: { hits: {}, lines: [], shown: false, killed: {}, spawned: {}, revived: {}, smoke: false } };
   S.record.battles.push({ no, boss: isBoss, foes: foesLabel(isBoss, bossKey, enemies), startInv: totalInv(), used: 0, won: false });
   S.selected = null;
+  S.inspect = null; hoverUid = null; dragUid = null;
   S.screen = 'battle';
   log(`── 第${no}戦${isBoss ? '（強敵）' : ''} ──`, 'sep');
   log(isBoss ? `${BOSSES[bossKey].label || BOSSES[bossKey].name}が現れた！` : `${enemies.map(e => e.name).join('、')}が現れた`);
@@ -242,12 +243,14 @@ function onDeath(e) {
   e.hp = 0;
   if (e.revive && !e.revived) {
     e.revived = true; e.hp = e.maxHp;
+    if (b.fx && b.fx.revived) b.fx.revived[e.uid] = true;
     e.poison = 0; e.smokeOffset = b.smoke;
     log(`${e.name}がHP満タンで蘇った！（毒・煙玉の効果が消えた）`, 'warn');
     return false;
   }
   e.dead = true;
   b.killsThisAction++;
+  if (b.fx && b.fx.killed) b.fx.killed[e.uid] = true;
   log(`${e.name}を倒した`, 'good');
   if (e.orochi && !e.sealed) {
     b.orochiKills++;
@@ -264,6 +267,7 @@ function onDeath(e) {
       const c = makeEnemy(e.split.key, e.split.hp);
       c.smokeOffset = b.smoke;
       b.enemies.push(c);
+      if (b.fx && b.fx.spawned) b.fx.spawned[c.uid] = true;
     }
     log(`${e.name}から${def.name}が${e.split.count}体生まれた！`, 'warn');
   }
@@ -280,6 +284,7 @@ function thiefSteal() {
     const k = pick(kinds);
     S.inv[k]--;
     b.stolen[k] = (b.stolen[k] || 0) + 1;
+    SFX.play('steal', 380);
     log(`${e.name}に${TOOLS[k].name}を1つ奪われた！`, 'warn');
   }
 }
@@ -289,18 +294,23 @@ function useTool(key, targetUid) {
   const b = S.battle;
   const t = TOOLS[key];
   if (!S.inv[key]) return;
-  b.fx = { hits: {}, lines: [], shown: false };
+  b.fx = { hits: {}, lines: [], shown: false, killed: {}, spawned: {}, revived: {}, smoke: false };
   S.inv[key]--;
   curRec().used++;
   b.actionDealt = new Map();
   b.killsThisAction = 0;
   log(`▶ ${t.name}を使った`, 'act');
+  SFX.play(key);
 
-  if (t.smoke) { b.smoke++; log(`煙のなかで与ダメージ×${2 ** b.smoke}`, 'good'); }
+  if (t.smoke) { b.smoke++; b.fx.smoke = true; log(`煙のなかで与ダメージ×${2 ** b.smoke}`, 'good'); }
 
   const alive = b.enemies.filter(e => !e.dead);
   const targets = t.target === 'single' ? alive.filter(e => e.uid === targetUid)
     : t.target === 'all' ? alive : [];
+
+  // 学習：一度効いた忍具は、その忍具の毒も含めて以後効かない（すでに入っている毒は消えない）
+  const learnNow = new Set();
+  const knows = e => e.learn && e.learned.includes(key);
 
   const applyPoison = () => {
     if (!t.poison) return;
@@ -308,7 +318,9 @@ function useTool(key, targetUid) {
       if (e.dead) continue;
       if (isProtected(e)) { log(`${e.name}への毒は盾に防がれた`); continue; }
       if (e.poisonImmune) { log(`${e.name}に毒は効かない`); continue; }
+      if (knows(e)) { log(`${e.name}は${t.name}を学習済み（毒0）`); continue; }
       e.poison += t.poison;
+      if (e.learn) learnNow.add(e);
       log(`${e.name}に毒${t.poison}（計${e.poison}）`);
     }
   };
@@ -322,7 +334,7 @@ function useTool(key, targetUid) {
       return [`${e.name}に${d}ダメージ${notes.length ? `（${notes.join('・')}）` : ''}`];
     });
     if (e.rage) e.rageStacks++;
-    if (e.learn && res.dealt > 0 && !e.learned.includes(key)) e.learned.push(key);
+    if (e.learn && res.dealt > 0) learnNow.add(e);
     if (has('kusarigama') && res.killed && res.dealt > before) spillOver(res.dealt - before);
   }
   if (key === 'makibishi') b.makibishiUsed = true;
@@ -331,14 +343,10 @@ function useTool(key, targetUid) {
   // 毒：忍具を使うたびに毒の数だけ固定ダメージ（盾に守られている間は入らない）
   for (const e of b.enemies) {
     if (e.dead || e.poison <= 0) continue;
-    if (e.learn && e.learned.includes('poison')) {
-      log(`毒：${e.name}に0ダメージ（学習済み）`, 'poison');
-      continue;
-    }
-    const res = dealDamage(e, e.poison, (d, capped) => [`毒：${e.name}に${d}ダメージ${capped ? '（上限）' : ''}`, 'poison']);
-    if (e.learn && res.dealt > 0) e.learned.push('poison');
+    dealDamage(e, e.poison, (d, capped) => [`毒：${e.name}に${d}ダメージ${capped ? '（上限）' : ''}`, 'poison']);
   }
   if (!CONFIG.poisonTicksOnApply) applyPoison();
+  for (const e of learnNow) if (!e.learned.includes(key)) e.learned.push(key);
 
   for (const e of b.enemies) {
     if (e.kyubi && !e.dead) {
@@ -349,11 +357,25 @@ function useTool(key, targetUid) {
   // クナイ：この行動中に敵を倒していれば（毒などによる撃破も含む）返ってくる
   if (t.returnOnKill && b.killsThisAction > 0) { addTool('kunai', 1); log('クナイが手元に戻った', 'good'); }
 
+  playResultSfx(b, t);
   if (!b.enemies.every(e => e.dead)) thiefSteal();
 
   if (S.selected && !S.inv[S.selected]) S.selected = null;
   checkEnd();
   render();
+}
+
+// 行動の結果に合わせた効果音
+function playResultSfx(b, t) {
+  const fx = b.fx;
+  if (!fx) return;
+  const killed = b.enemies.filter(e => fx.killed[e.uid]);
+  const hits = Object.values(fx.hits);
+  if (killed.length) SFX.play(killed.some(e => e.boss) ? 'bossKill' : 'kill', 110);
+  else if (hits.some(d => d > 0)) SFX.play('hit', 90);
+  else if (hits.length && t.dmg) SFX.play('block', 90);
+  if (Object.keys(fx.spawned).length) SFX.play('spawn', 300);
+  if (Object.keys(fx.revived).length) SFX.play('revive', 300);
 }
 
 function checkEnd() {
@@ -384,14 +406,22 @@ function winBattle() {
   }
   S.selected = null;
   if (S.wins >= CONFIG.finalAt) {
+    SFX.play('complete', 400);
     S.newRecord = true;
     S.screen = 'complete';
     saveRun('完全制覇');
     return;
   }
-  if (S.wins === CONFIG.clearAt) S.pendingClear = true;
   S.rewardOptions = rollRewards(3 + (has('senrihin') ? 1 : 0));
   S.afterReward = b.isBoss ? 'treasure' : null;
+  // クリア（10戦目）：先にクリア画面。完全制覇に挑むときだけ報酬・宝具へ進む
+  if (S.wins === CONFIG.clearAt) {
+    S.cleared = true;
+    S.screen = 'clear';
+    SFX.play('clear', 400);
+    return;
+  }
+  SFX.play('win', 400);
   S.screen = 'reward';
 }
 
@@ -401,12 +431,14 @@ function proceed() {
     S.pendingClear = false;
     S.cleared = true;
     S.screen = 'clear';
+    SFX.play('clear');
     return render();
   }
   startBattle();
 }
 
 function gameOver(reason) {
+  SFX.play('lose', reason === '降参した' ? 0 : 300);
   S.newRecord = S.wins > 0 && S.wins >= best();
   updateBest();
   S.reason = reason;
@@ -448,6 +480,7 @@ function gainItems(items) {
 const itemsLabel = items => Object.entries(items).map(([k, n]) => `${TOOLS[k].name}×${n}`).join('＋');
 
 function chooseReward(i) {
+  SFX.play('pick');
   S.record.rewards.push({ after: S.wins, pick: itemsLabel(S.rewardOptions[i].items), offered: S.rewardOptions.map(o => itemsLabel(o.items)) });
   gainItems(S.rewardOptions[i].items);
   S.rewardOptions = null;
@@ -465,6 +498,7 @@ function chooseReward(i) {
 }
 
 function chooseTreasure(key) {
+  SFX.play('treasure');
   S.treasures.push(key);
   S.treasureOptions = null;
   log(`宝具「${TREASURES[key].name}」を獲得`, 'good');
@@ -477,6 +511,7 @@ function chooseTreasure(key) {
 }
 
 function chooseHiden(i) {
+  SFX.play('pick');
   S.record.rewards.push({ after: S.wins, pick: '秘伝：' + itemsLabel(S.rewardOptions[i].items), offered: [] });
   gainItems(S.rewardOptions[i].items);
   S.rewardOptions = null;
@@ -503,7 +538,20 @@ function foesLabel(isBoss, bossKey, enemies) {
 }
 
 function loadRuns() {
-  try { return JSON.parse(localStorage.getItem(RUNS_KEY)) || []; } catch { return []; }
+  // 保存データは書き換えられる可能性があるので、形を確かめてから使う（数値は数値に、壊れた記録は捨てる）
+  let raw;
+  try { raw = JSON.parse(localStorage.getItem(RUNS_KEY)); } catch { return []; }
+  if (!Array.isArray(raw)) return [];
+  const str = v => (typeof v === 'string' ? v : '');
+  const num = v => (Number.isFinite(Number(v)) ? Math.floor(Number(v)) : 0);
+  return raw.filter(r => r && typeof r === 'object').map(r => ({
+    date: str(r.date), outcome: str(r.outcome), wins: num(r.wins), endAt: str(r.endAt),
+    treasures: Array.isArray(r.treasures) ? r.treasures.map(str) : [], endInv: str(r.endInv),
+    battles: Array.isArray(r.battles) ? r.battles.filter(b => b && typeof b === 'object')
+      .map(b => ({ no: num(b.no), boss: !!b.boss, foes: str(b.foes), startInv: num(b.startInv), used: num(b.used), won: !!b.won })) : [],
+    rewards: Array.isArray(r.rewards) ? r.rewards.filter(x => x && typeof x === 'object')
+      .map(x => ({ after: num(x.after), pick: str(x.pick), offered: Array.isArray(x.offered) ? x.offered.map(str) : [] })) : []
+  }));
 }
 
 function saveRun(outcome) {
@@ -635,14 +683,20 @@ function traitTags(e) {
   return tags.map(([c, t]) => `<span class="tag ${c}">${esc(t)}</span>`).join('');
 }
 
+// 忍具 key をこの敵に使ったときの直撃ダメージ（毒は含まない）
+function previewDmg(e, key) {
+  const r = calcHit(e, key);
+  let d = Math.min(r.dmg, e.cap || Infinity);
+  if (e.harden && !e.cracked) d = 0;
+  return d;
+}
+
 function previewFor(e) {
   const key = S.selected;
   if (!key || e.dead) return '';
   const t = TOOLS[key];
   if (!t.dmg || t.target === 'none') return '';
-  const r = calcHit(e, key);
-  let d = Math.min(r.dmg, e.cap || Infinity);
-  if (e.harden && !e.cracked) d = 0;
+  const d = previewDmg(e, key);
   return `<div class="preview ${d === 0 ? 'zero' : ''}">直撃 ${d}</div>`;
 }
 
@@ -654,19 +708,136 @@ function damagePop(e) {
   return `<span class="dmgpop ${d ? '' : 'zero'}">${d ? '-' + d : '0'}</span>`;
 }
 
-function enemyCard(e) {
+// ---------- フィールド：敵の立ち絵 ----------
+// 特性の短いチップ（詳しい説明は敵をタップ）
+function foeChips(e) {
+  const c = [];
+  const imm = currentImmune(e);
+  if (imm.length) c.push(['bad', ELEMENTS.every(x => imm.includes(x)) && imm.length === 3 ? '属性無効' : `${imm.map(x => DMG_TYPES[x]).join('・')}無効`]);
+  if (e.weak) c.push(['weak', `${e.weak.map(x => DMG_TYPES[x]).join('・')}2倍`]);
+  if (e.reduce) c.push(['bad', `被ダメ-${e.reduce}`]);
+  if (e.rage) c.push(['weak', `怒り+${e.rageStacks}`]);
+  if (e.revive) c.push(e.revived ? ['mute', '復活済'] : ['bad', '復活']);
+  if (e.poisonImmune) c.push(['bad', '毒無効']);
+  if (e.halfPhys) c.push(['bad', '物理半減']);
+  if (e.cap) c.push(['bad', `上限${e.cap}`]);
+  if (e.threshold) c.push(['bad', `${e.threshold}以下無効`]);
+  if (e.orochi && !e.sealed) c.push(['bad', '再生']);
+  if (e.sealed) c.push(['weak', '看破']);
+  if (e.shield) c.push(['bad', '盾']);
+  if (e.thief) c.push(['bad', '泥棒']);
+  if (e.harden) c.push(e.cracked ? ['mute', '殻割れ'] : ['bad', '硬化']);
+  if (e.split) c.push(['bad', '分裂']);
+  if (e.linkId) c.push(['bad', 'HP共有']);
+  if (e.smokeImmune) c.push(['bad', '煙無効']);
+  let html = c.map(([k, t]) => `<span class="fchip ${k}">${esc(t)}</span>`).join('');
+  if (e.learn) html += `<span class="fchip bad">学習${e.learned.map(k => TOOLS[k] ? iconImg(k, 'fchip-icon') : '').join('')}</span>`;
+  if (e.poison && !e.dead) html += `<span class="fchip poison">毒${e.poison}</span>`;
+  return html;
+}
+
+// 敵をタップしたときの説明
+function foeInfo(uid) {
+  const e = S.battle.enemies.find(x => x.uid === uid);
+  if (!e) return null;
+  const L = [];
+  if (e.boss) L.push(BOSSES[e.key].desc);
+  const imm = currentImmune(e);
+  if (imm.length) L.push(`${imm.map(x => DMG_TYPES[x]).join('・')}のダメージが効かない。`);
+  if (e.weak) L.push(`${e.weak.map(x => DMG_TYPES[x]).join('・')}のダメージが2倍。`);
+  if (e.reduce) L.push(`受けるダメージを${e.reduce}減らす（毒は除く）。`);
+  if (e.rage) L.push(`攻撃を受けるたびに怒り、受けるダメージが1ずつ増える（今は+${e.rageStacks}）。`);
+  if (e.revive) L.push(e.revived ? '一度復活済み。次に倒せばそのまま倒れる。' : '倒すと一度だけHP満タンで復活する（毒・煙玉の効果は消える）。');
+  if (e.shield) L.push('盾：生きている間、ほかの敵への攻撃・毒・煙玉・宝具の効果をすべて防ぐ。');
+  if (!e.dead && isProtected(e)) L.push('今は盾鬼に守られている。');
+  if (e.thief) L.push('泥棒：忍具を使うたび、ランダムな忍具を1つ奪う（勝てば取り返せる）。');
+  if (e.harden) L.push(e.cracked ? '殻はもう割れている。' : '硬化：最初に受けるダメージを無効にする。');
+  if (e.split) L.push(`分裂：倒すと${ENEMIES[e.split.key].name}が${e.split.count}体生まれる。`);
+  if (e.linkId) L.push('一心同体：2体でHPを共有する。全体攻撃と毒は1体ずつ入る。');
+  if (e.smokeImmune) L.push('煙払い：煙玉の効果を受けない。');
+  if (e.learn) L.push(`学習：一度ダメージを受けた忍具（その忍具の毒も）は以後効かない。${e.learned.length ? `学習済み：${e.learned.map(k => TOOLS[k] ? TOOLS[k].name : k).join('・')}` : ''}`);
+  if (e.poison && !e.dead) L.push(`毒${e.poison}：忍具を使うたびに${e.poison}ダメージ。`);
+  if (e.sealed) L.push('看破の術により、特性は無効になっている。');
+  L.push(e.dead ? '撃破済み。' : `HP ${e.hp} / ${e.maxHp}`);
+  if (L.length === 1) L.unshift('特性なし。');
+  return { kind: 'info', title: e.name, lines: L };
+}
+
+function foeHtml(e) {
+  const fx = S.battle.fx;
+  const fresh = fx && !fx.shown;
+  const variant = e.key === 'komainu' ? (e.name.includes('吽') ? 'un' : 'a') : e.key === 'kyubi' ? e.phase : undefined;
+  const a = enemyArtUrl(e.key, variant);
+  const cls = ['foe'];
+  if (e.dead) cls.push('dead');
+  if (e.boss) cls.push('boss');
+  if (!e.dead && isProtected(e)) cls.push('protected');
+  if (!e.dead && e.poison > 0) cls.push('poisoned');
+  if (S.inspect === e.uid) cls.push('inspected');
+  if (fresh) {
+    if (fx.killed[e.uid]) cls.push('dying');
+    else if (fx.hits[e.uid] > 0) cls.push('hit');
+    if (fx.spawned[e.uid]) cls.push('spawn');
+    if (fx.revived[e.uid]) cls.push('revive');
+  }
   const pct = Math.max(0, e.hp / e.maxHp * 100);
-  const name = e.boss
-    ? `<button class="linkish" data-act="info" data-kind="boss" data-key="${e.key}">${esc(e.name)}</button>`
-    : esc(e.name);
+  const img = a ? `<img class="fsprite" src="${a.url}" style="width:calc(${a.w}px * var(--px));height:calc(${a.h}px * var(--px))" alt="" draggable="false">` : '';
+  const bubbles = !e.dead && e.poison > 0 ? '<span class="bub b1"></span><span class="bub b2"></span><span class="bub b3"></span>' : '';
   return `
-  <div class="enemy ${e.dead ? 'dead' : ''} ${e.boss ? 'boss' : ''}" data-uid="${e.uid}">
-    <div class="ename">${name}</div>
-    <div class="hpbar"><div class="hpfill" style="width:${pct}%"></div></div>
-    <div class="hptext">${e.dead ? '撃破' : `HP ${e.hp} / ${e.maxHp}`}</div>
-    <div class="tags">${traitTags(e)}${e.poison && !e.dead ? `<span class="tag poison">毒${e.poison}</span>` : ''}</div>
-    ${previewFor(e)}${damagePop(e)}
+  <div class="${cls.join(' ')}" data-uid="${e.uid}" data-act="foe">
+    <div class="fname">${esc(e.name)}</div>
+    <div class="fbody">${previewFor(e)}${damagePop(e)}${img}${bubbles}</div>
+    <div class="fhp"><div class="hpbar"><div class="hpfill" style="width:${pct}%"></div></div><span class="fhpt">${e.dead ? '撃破' : `${e.hp}/${e.maxHp}`}</span></div>
+    <div class="fchips">${foeChips(e)}</div>
   </div>`;
+}
+
+// ---------- ログ欄：直近のログ、または敵の特性説明 ----------
+let hoverUid = null; // PC：マウスを乗せている敵
+let dragUid = null;  // ドラッグ中に狙っている敵
+function inspectedFoe() {
+  if (!S || !S.battle) return null;
+  for (const uid of [dragUid, hoverUid, S.inspect]) {
+    if (uid == null) continue;
+    const e = S.battle.enemies.find(x => x.uid === uid);
+    if (e) return e;
+  }
+  return null;
+}
+
+function logBoxHtml() {
+  const e = inspectedFoe();
+  if (e) {
+    const info = foeInfo(e.uid);
+    const key = drag && drag.active ? drag.key : null;
+    const hit = key && !e.dead && TOOLS[key].dmg
+      ? `<div class="insp-hit">${iconImg(key, 'chip-icon')}${esc(TOOLS[key].name)} → 直撃 ${previewDmg(e, key)}${TOOLS[key].poison ? `＋毒${TOOLS[key].poison}` : ''}</div>` : '';
+    return `<div class="insp-title">${esc(info.title)}</div>${hit}${info.lines.map(l => `<div>${esc(l)}</div>`).join('')}`;
+  }
+  const b = S.battle;
+  const lines = b.fx ? b.fx.lines.filter(l => l.cls !== 'sep') : [];
+  return lines.length ? lines.map(l => `<div class="${l.cls}">${esc(l.text)}</div>`).join('')
+    : '<span class="mute">忍具・敵をタップで説明、忍具を敵へドラッグして使う</span>';
+}
+
+// 描き直さずにログ欄だけ更新する（マウスを乗せたとき・ドラッグ中）
+function refreshLogBox() {
+  const box = document.querySelector('.recent-log');
+  if (!box || !S || S.screen !== 'battle') return;
+  box.innerHTML = logBoxHtml();
+  box.classList.toggle('inspect', !!inspectedFoe());
+  box.scrollTop = 0;
+}
+
+function fieldHtml() {
+  const b = S.battle;
+  const n = b.enemies.length;
+  const cls = ['field'];
+  if (n >= 3) cls.push('many'); // スマホでは3体以上で2倍に縮める
+  if (n >= 5) cls.push('crowd');
+  if (b.smoke) cls.push('smoky');
+  if (b.fx && !b.fx.shown && b.fx.smoke) cls.push('smoke-new');
+  return `<div class="${cls.join(' ')}" style="--smoke:${Math.min(1, 0.35 + b.smoke * 0.2)}">${b.enemies.map(foeHtml).join('')}</div>`;
 }
 
 function headerHtml() {
@@ -682,11 +853,13 @@ function headerHtml() {
     <div class="stat"><span class="label">最高</span><span class="val">${best()}</span></div>
     ${showBoss ? `<div class="stat"><span class="label">次の強敵（第${nextBossBattleNo()}戦）</span><span class="val"><button class="linkish" data-act="info" data-kind="boss" data-key="${S.nextBoss}">${esc(nb.label || nb.name)}</button>${has('kanpa') && !S.kanpaUsed ? '<small class="kanpa">（看破済み）</small>' : ''}</span></div>` : ''}
     <div class="topbtns">
+      <button class="btn small" data-act="sound">SE ${SFX.isOn() ? 'ON' : 'OFF'}</button>
+      <button class="btn small" data-act="bgm">BGM ${BGM.isOn() ? 'ON' : 'OFF'}</button>
       <button class="btn small" data-act="rules">遊び方</button>
       <button class="btn small danger" data-act="surrender">降参</button>
     </div>
     <div class="stat grow"><span class="label">宝具</span><span class="val small">${
-      S.treasures.length ? S.treasures.map(k => `<button class="chip ${k === 'kanpa' && S.kanpaUsed ? 'used' : ''}" data-act="info" data-kind="treasure" data-key="${k}">${esc(TREASURES[k].name)}</button>`).join('') : '<span class="mute">なし</span>'
+      S.treasures.length ? S.treasures.map(k => `<button class="chip ${k === 'kanpa' && S.kanpaUsed ? 'used' : ''}" data-act="info" data-kind="treasure" data-key="${k}">${iconImg(k, 'chip-icon')}${esc(TREASURES[k].name)}</button>`).join('') : '<span class="mute">なし</span>'
     }</span></div>
   </header>`;
 }
@@ -701,7 +874,7 @@ function inventoryHtml(active) {
     const cls = k === 'kunai' ? 'r-SP' : `r-${t.rarity}`;
     const sel = active && S.selected === k;
     return `<div class="tool ${cls} ${active ? 'drag' : ''} ${sel ? 'selected' : ''}" ${active ? `data-tool="${k}"` : ''}>
-      ${sel ? `<span class="tshort">${esc(t.short)}</span>` : `<span class="tname">${esc(t.name)}</span>`}<span class="tcount ${n >= CONFIG.maxPerTool ? 'max' : ''}">×${n}</span>
+      ${sel ? `<span class="tshort">${esc(t.short)}</span>` : `${iconImg(k, 'ticon')}<span class="tname">${esc(t.name)}</span>`}<span class="tcount ${n >= CONFIG.maxPerTool ? 'max' : ''}">×${n}</span>
     </div>`;
   }).join('')}</div>`;
 }
@@ -709,7 +882,6 @@ function inventoryHtml(active) {
 function renderBattle() {
   const b = S.battle;
   const stolen = Object.entries(b.stolen || {}).filter(([, n]) => n > 0);
-  const lines = b.fx ? b.fx.lines.filter(l => l.cls !== 'sep') : [];
   return `${headerHtml()}
   <main class="battle ${b.no > CONFIG.clearAt ? 'extra' : ''}">
     <div class="battle-info">
@@ -718,8 +890,8 @@ function renderBattle() {
       <span class="mute">残り忍具 ${totalInv()}</span>
       ${stolen.length ? `<span class="stolen">奪われた忍具：${esc(itemsLabel(Object.fromEntries(stolen)))}（勝てば戻る）</span>` : ''}
     </div>
-    <div class="enemies">${b.enemies.map(enemyCard).join('')}</div>
-    <div class="recent-log">${lines.length ? lines.map(l => `<div class="${l.cls}">${esc(l.text)}</div>`).join('') : '<span class="mute">忍具をタップで説明、敵へドラッグして使う</span>'}</div>
+    ${fieldHtml()}
+    <div class="recent-log ${inspectedFoe() ? 'inspect' : ''}">${logBoxHtml()}</div>
     ${inventoryHtml(true)}
   </main>`;
 }
@@ -730,7 +902,7 @@ function rewardCards(act) {
       <span class="grp">${{ C: 'コモン', UC: 'アンコモン', R: 'レア' }[o.group]}</span>
       ${Object.entries(o.items).map(([k, n]) => {
         const over = S.inv[k] + n - CONFIG.maxPerTool;
-        return `<span class="item"><b>${esc(TOOLS[k].name)}</b> ×${n}${over > 0 ? `<em class="over">上限で${Math.min(over, n)}個あふれる</em>` : ''}<small>${esc(TOOLS[k].desc)}</small></span>`;
+        return `<span class="item">${iconImg(k, 'item-icon')}<b>${esc(TOOLS[k].name)}</b> ×${n}${over > 0 ? `<em class="over">上限で${Math.min(over, n)}個あふれる</em>` : ''}<small>${esc(TOOLS[k].desc)}</small></span>`;
       }).join('')}
     </button>`).join('')}</div>`;
 }
@@ -760,7 +932,7 @@ function renderTreasure() {
     <div class="choices">${S.treasureOptions.map(k => `
       <button class="choice g-T" data-act="treasure" data-key="${k}">
         <span class="grp">宝具</span>
-        <span class="item"><b>${esc(TREASURES[k].name)}</b><small>${esc(TREASURES[k].desc)}</small></span>
+        <span class="item">${iconImg(k, 'item-icon')}<b>${esc(TREASURES[k].name)}</b><small>${esc(TREASURES[k].desc)}</small></span>
       </button>`).join('')}</div>
   </main>`;
 }
@@ -805,7 +977,8 @@ function renderTitle() {
     <h1>忍び連戦</h1>
     <p>忍具はすべて使い切り。切らさずに${CONFIG.clearAt}戦を勝ち抜け。${CONFIG.finalAt}戦で完全制覇。</p>
     <p>最高記録：${b} 勝${badge}</p>
-    <div class="row"><button class="btn primary" data-act="start">出陣</button><button class="btn" data-act="rules">遊び方</button><button class="btn" data-act="history">ランの記録</button></div>
+    <div class="row"><button class="btn primary" data-act="start">出陣</button><button class="btn" data-act="rules">遊び方</button><button class="btn" data-act="history">ランの記録</button><button class="btn" data-act="sound">SE ${SFX.isOn() ? 'ON' : 'OFF'}</button><button class="btn" data-act="bgm">BGM ${BGM.isOn() ? 'ON' : 'OFF'}</button></div>
+    <p class="credit">音楽：<a href="https://maou.audio/" target="_blank" rel="noopener">魔王魂</a></p>
   </main>`;
 }
 
@@ -815,47 +988,29 @@ function rulesHtml(page) {
     <h2>遊び方 <small class="mute">1 / 2</small></h2>
     <h3>基本ルール</h3>
     <ul>
-      <li>忍具を使って敵をすべて倒すと勝利。敵は攻撃してこないが、<b>忍具が尽きた時点で負け</b>。</li>
-      <li>${CONFIG.clearAt}戦勝ち抜けばクリア、${CONFIG.finalAt}戦で完全制覇。</li>
-      <li>忍具はすべて使い切り。各忍具は最大${CONFIG.maxPerTool}個まで持て、上限を超えた分は捨てられる。</li>
-      <li>勝利すると3つの報酬から1つ選んで忍具を補充できる。</li>
-      <li>${CONFIG.bossEvery}戦に1度は強敵戦。勝つと宝具を1つ獲得できる。次の強敵は画面上部で確認できる。</li>
-      <li>クナイ（紫）：使った行動中に敵を倒すと（毒による撃破も含む）手元に戻る。</li>
+      <li>忍具で敵を全滅させれば勝ち。敵は攻撃してこないが、<b>忍具が尽きたら負け</b>。</li>
+      <li>${CONFIG.clearAt}戦でクリア、${CONFIG.finalAt}戦で完全制覇。${CONFIG.bossEvery}戦ごとに強敵戦（勝つと宝具）。</li>
+      <li>勝つたびに報酬を1つ選んで忍具を補充。各忍具は最大${CONFIG.maxPerTool}個まで。</li>
+      <li>クナイは、その行動で敵を倒すと手元に戻る。</li>
     </ul>
     <h3>毒と煙玉</h3>
     <ul>
-      <li>毒：忍具を使うたびに、毒の数だけ固定ダメージ${CONFIG.poisonTicksOnApply ? '（付与したその行動から入る）' : '（付与した次の行動から入る）'}。重ねるほど増える。</li>
-      <li>毒は煙玉・弱点・怒り・軽減・しきい値の影響を受けない。盾・硬化・がしゃどくろの上限には防がれる。</li>
-      <li>煙玉：その戦闘中、忍具の直撃ダメージが×2（重ねるごとに×4、×8…）。毒には乗らない。</li>
-      <li>不死者が復活したときや、分裂で生まれた敵には、それまでの毒・煙玉の効果は残らない。</li>
+      <li>毒：忍具を使うたびに、毒の数だけダメージ。重ねるほど増える。</li>
+      <li>煙玉：この戦闘の直撃ダメージ×2（重ねるごとに倍）。毒には乗らない。</li>
     </ul>
     <h3>操作</h3>
     <ul>
-      <li>忍具をタップ：説明と、各敵への直撃ダメージを表示。</li>
-      <li>忍具を敵へドラッグ：単体の忍具はその敵に、全体・対象なしの忍具は敵のエリアに落とすと使う。</li>
-      <li>強敵の名前・宝具をタップ：特性や効果を表示。</li>
-      <li>降参：画面上部のボタンから（確認あり）。</li>
+      <li>忍具をタップで説明、敵へドラッグで使う（全体向けは敵のいる場所へ）。</li>
+      <li>敵をタップ（PCはマウスを乗せる）で特性を表示。</li>
     </ul>` : `
     <h2>遊び方 <small class="mute">2 / 2</small></h2>
     <h3>ダメージ計算の順番</h3>
     <ol>
-      <li>基本ダメージ＋宝具ボーナス（研ぎ石は手裏剣+1、鉄まきびしは各戦闘の1発目が×2）</li>
+      <li>基本ダメージ＋宝具ボーナス</li>
       <li>無効なら0（鉄まきびしは物理無効を貫通）</li>
       <li>弱点×2 → 怒り+n → 煙玉×2ⁿ</li>
-      <li>岩鬼の軽減 → 鬼武者の物理半減（切り捨て） → 大天狗の3以下無効</li>
-      <li>がしゃどくろは1行動の合計（毒含む）が上限5</li>
-      <li>盾に守られている敵・硬化した敵には0</li>
-    </ol>
-    <h3>敵の特性</h3>
-    <ul>
-      <li>盾：生きている間、ほかの敵への攻撃・毒・煙玉・宝具の効果をすべて防ぐ。</li>
-      <li>泥棒：忍具を使うたび、ランダムな種類の忍具を1つ奪う。勝てば取り返せる。</li>
-      <li>硬化：最初に受けるダメージ（毒・宝具も含む）を無効にする。</li>
-      <li>分裂：倒すと子が生まれる（煙玉の効果は引き継がない）。</li>
-      <li>一心同体：2体でHPを共有する。全体攻撃や毒は2体分入る。</li>
-      <li>煙払い：煙玉の効果を受けない。</li>
-      <li>学習：一度ダメージを受けた種類の忍具（毒も含む）は、その戦闘中効かない。</li>
-    </ul>`;
+      <li>軽減・半減・しきい値など、敵の特性</li>
+    </ol>`;
   return `
   <div class="modal" data-act="closeRules"><div class="modal-body">
     ${body}
@@ -872,9 +1027,7 @@ let modal = null; // { kind: 'info', title, lines } | { kind: 'confirm', text, y
 
 function bossInfo(key) {
   const d = BOSSES[key];
-  const n = Math.min(S.bossesFought, d.hp.length - 1);
-  const hp = d.orochi ? `首${d.heads}体・各HP${d.hp[n]}` : `HP${d.hp[n]}${d.minions ? `（小鬼HP${d.minionHp[n]}×${d.minions.length}）` : ''}`;
-  const lines = [d.desc, `${hp}（第${(n + 1) * CONFIG.bossEvery}戦の場合）`];
+  const lines = [d.desc];
   if (key === S.nextBoss && has('kanpa') && !S.kanpaUsed) lines.push('看破の術により、この強敵の特性は無効になる。');
   return { kind: 'info', title: d.label || d.name, lines };
 }
@@ -882,14 +1035,14 @@ function bossInfo(key) {
 function treasureInfo(key) {
   const lines = [TREASURES[key].desc];
   if (key === 'kanpa' && S.kanpaUsed) lines.push('（使用済み）');
-  return { kind: 'info', title: TREASURES[key].name, lines };
+  return { kind: 'info', title: TREASURES[key].name, icon: key, lines };
 }
 
 function modalHtml() {
   if (!modal) return '';
   if (modal.kind === 'info') return `
   <div class="modal" data-act="closeModal"><div class="modal-body small">
-    <h2>${esc(modal.title)}</h2>
+    <h2 class="info-title">${modal.icon ? iconImg(modal.icon, 'info-icon') : ''}${esc(modal.title)}</h2>
     ${modal.lines.map(l => `<p>${esc(l)}</p>`).join('')}
     <div class="modal-nav"><span></span><button class="btn primary" data-act="closeModal">閉じる</button><span></span></div>
   </div></div>`;
@@ -908,6 +1061,14 @@ function render() {
     clear: renderClear, complete: renderComplete, gameover: renderGameOver })[S.screen]();
   $app.innerHTML = html + (showRules ? rulesHtml(showRules) : '') + modalHtml();
   if (S && S.battle && S.battle.fx) S.battle.fx.shown = true;
+  BGM.scene(bgmScene());
+}
+
+// 今の画面に合うBGMの場面名（bgm.js の説明を参照）
+function bgmScene() {
+  if (!S || showHistory || S.screen !== 'battle' || !S.battle) return 'title';
+  if (S.battle.isBoss) return 'boss';
+  return S.battle.no > CONFIG.clearAt ? 'extra' : 'battle';
 }
 
 // ---------- 入力：クリック ----------
@@ -917,7 +1078,7 @@ $app.addEventListener('click', ev => {
   if (el.classList.contains('modal') && ev.target.closest('.modal-body')) return;
   const act = el.dataset.act;
   switch (act) {
-    case 'start': newRun(); break;
+    case 'start': SFX.play('win'); newRun(); break;
     case 'title': S = null; showHistory = false; render(); break;
     case 'history': showHistory = true; openRun = null; render(); break;
     case 'closeHistory': showHistory = false; render(); break;
@@ -934,12 +1095,15 @@ $app.addEventListener('click', ev => {
       modal = el.dataset.kind === 'boss' ? bossInfo(el.dataset.key) : treasureInfo(el.dataset.key);
       render();
       break;
+    case 'foe': { const uid = Number(el.dataset.uid); S.inspect = S.inspect === uid ? null : uid; SFX.play('select'); render(); break; }
+    case 'sound': SFX.toggle(); render(); break;
+    case 'bgm': BGM.toggle(); render(); break;
     case 'closeModal': modal = null; render(); break;
     case 'confirmYes': { const f = modal && modal.yes; modal = null; if (f) f(); render(); break; }
     case 'reward': chooseReward(Number(el.dataset.i)); break;
     case 'hiden': chooseHiden(Number(el.dataset.i)); break;
     case 'treasure': chooseTreasure(el.dataset.key); break;
-    case 'continue': startBattle(); break;
+    case 'continue': if (S.rewardOptions) { S.screen = 'reward'; render(); } else startBattle(); break;
     case 'retire': S.newRecord = S.wins >= best(); S.reason = `${S.wins}戦を勝ち抜いて帰還した`; S.screen = 'gameover'; saveRun('クリア（帰還）'); render(); break;
     case 'surrender':
       modal = { kind: 'confirm', text: '降参しますか？（このランは負けとして記録されます）', yes: () => gameOver('降参した') };
@@ -958,7 +1122,9 @@ document.addEventListener('click', ev => {
   if (Date.now() - dragEndAt < 350) { ev.stopPropagation(); ev.preventDefault(); return; }
   if (!S || S.screen !== 'battle' || modal || showRules) return;
   const tool = ev.target.closest('[data-tool]');
-  if (tool) { S.selected = S.selected === tool.dataset.tool ? null : tool.dataset.tool; render(); return; }
+  const onFoe = ev.target.closest('.foe');
+  if (!onFoe && S.inspect != null) { S.inspect = null; if (!tool && !ev.target.closest('[data-act]')) render(); }
+  if (tool) { S.selected = S.selected === tool.dataset.tool ? null : tool.dataset.tool; SFX.play('select'); render(); return; }
   if (S.selected) { S.selected = null; if (!ev.target.closest('[data-act]')) render(); }
 }, true);
 
@@ -966,10 +1132,10 @@ function dropTarget(key, x, y) {
   const el = document.elementFromPoint(x, y);
   if (!el) return null;
   if (TOOLS[key].target === 'single') {
-    const card = el.closest('.enemy:not(.dead)');
-    return card ? { el: card, uid: Number(card.dataset.uid) } : null;
+    const foe = el.closest('.foe:not(.dead)');
+    return foe ? { el: foe, uid: Number(foe.dataset.uid) } : null;
   }
-  const zone = el.closest('.enemies');
+  const zone = el.closest('.field');
   return zone ? { el: zone, uid: null } : null;
 }
 
@@ -977,7 +1143,17 @@ function setDropHl(t) {
   if (dropHl) dropHl.classList.remove('drop-hover');
   dropHl = t ? t.el : null;
   if (dropHl) dropHl.classList.add('drop-hover');
+  const uid = t && t.uid != null ? t.uid : null;
+  if (uid !== dragUid) { dragUid = uid; refreshLogBox(); }
 }
+
+// PC：敵にマウスを乗せている間、ログ欄にその敵の説明を出す
+document.addEventListener('pointerover', ev => {
+  if (ev.pointerType !== 'mouse' || drag || !S || S.screen !== 'battle') return;
+  const f = ev.target.closest('.foe');
+  const uid = f ? Number(f.dataset.uid) : null;
+  if (uid !== hoverUid) { hoverUid = uid; refreshLogBox(); }
+});
 
 function endDrag() {
   if (drag && drag.ghost) drag.ghost.remove();
@@ -1001,11 +1177,12 @@ document.addEventListener('pointermove', ev => {
   if (!drag.active) {
     if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 8) return;
     drag.active = true;
+    SFX.play('grab');
     S.selected = drag.key;
     render();
     const g = document.createElement('div');
     g.className = 'drag-ghost';
-    g.textContent = TOOLS[drag.key].name;
+    g.innerHTML = iconImg(drag.key, 'ghost-icon');
     document.body.appendChild(g);
     drag.ghost = g;
     document.body.classList.add('dragging');
