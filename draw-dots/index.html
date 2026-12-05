@@ -53,6 +53,10 @@ kbd{display:inline-block;font:13px/1.4 inherit;font-family:inherit;padding:0 6px
 .hud.ok{color:var(--accent)}
 .hud.ng{color:#f0907a}
 .zoom{position:absolute;right:10px;bottom:8px;display:flex;gap:4px}
+.selbar{position:absolute;right:10px;top:8px;display:none;gap:4px;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 20px)}
+.selbar.on{display:flex}
+.selbar button{min-height:34px;padding:0 10px;background:color-mix(in srgb,var(--panel2) 92%,transparent)}
+.selbar button.on{background:color-mix(in srgb,var(--accent) 20%,var(--panel2))}
 .zoom button{min-width:40px}
 .side{grid-row:2;overflow-y:auto;border-left:1px solid var(--line);background:var(--panel);padding:2px 16px 24px}
 .tabs{display:none}
@@ -186,6 +190,7 @@ span.lname{display:block;line-height:32px;overflow:hidden;white-space:nowrap;tex
   <main class="stage" id="stage">
     <canvas id="cv"></canvas>
     <div class="hud" id="hud"></div>
+    <div class="selbar" id="selBar"><button data-sb="all" title="全部のレイヤーをまとめて選ぶ">全レイヤー</button><button data-sb="copy" title="コピー (Ctrl+C)">コピー</button><button data-sb="cut" title="切り取り (Ctrl+X)">切り取り</button><button data-sb="del" title="消す (Delete)">消す</button><button data-sb="paste" title="貼り付け (Ctrl+V)">貼り付け</button></div>
     <div class="zoom"><button id="zout" title="縮小" aria-label="縮小">−</button><button id="zfit" title="全体表示 (0)">全体表示</button><button id="zin" title="拡大" aria-label="拡大">＋</button></div>
   </main>
 
@@ -330,10 +335,11 @@ const ICONS = {
   mirror: '<path d="M12 3v18" stroke-dasharray="2 2"/><path d="M9 7l-5 5 5 5z"/><path d="M15 7l5 5-5 5z"/>',
   eye: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   eyeOff: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><path d="M4 20L20 4"/>',
+  sel: '<rect x="3.5" y="5" width="17" height="14" stroke-dasharray="3 2.6"/>',
   hand: '<path d="M12 3v18M3 12h18"/><path d="M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
   rename: '<path d="M15 3.5l5.5 5.5L9 20.5H3.5V15z"/><path d="M12.5 6l5.5 5.5"/><path d="M3.5 15l5.5 5.5"/>'
 };
-const TOOLS = [['pen', 'ペン', 'D'], ['hand', '移動（キャンバスを動かす）', 'H'], ['eraser', '消しゴム', 'E'], ['eraserL', '消しゴム大（3×3）', 'Shift+E'], ['fill', '塗りつぶし（つながった同じ色）', 'F'], ['picker', 'スポイト', 'C'],
+const TOOLS = [['pen', 'ペン', 'D'], ['hand', '移動（キャンバスを動かす）', 'H'], ['sel', '範囲（選んで動かす・コピー）', 'A'], ['eraser', '消しゴム', 'E'], ['eraserL', '消しゴム大（3×3）', 'Shift+E'], ['fill', '塗りつぶし（つながった同じ色）', 'F'], ['picker', 'スポイト', 'C'],
   ['line', '直線', 'L'], ['rect', '四角', 'R'], ['rectFill', '四角（塗り）', 'Shift+R'], ['ellipse', '楕円・円', 'O'], ['ellipseFill', '楕円・円（塗り）', 'Shift+O']];
 const svg = k => `<svg viewBox="0 0 24 24">${ICONS[k]}</svg>`;
 
@@ -384,9 +390,9 @@ const toB64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i++) s +=
 const fromB64 = s => { const t = atob(s); const b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return b; };
 function pack() {
   const colors = [0], idx = new Map([[0, 0]]);
-  const layers = st.layers.map(L => {
-    const a = new Uint16Array(L.px.length);
-    for (let i = 0; i < a.length; i++) { const v = L.px[i]; let k = idx.get(v); if (k === undefined) { k = colors.length; colors.push(v); idx.set(v, k); } a[i] = k; }
+  const layers = st.layers.map((L, li) => {
+    const px = layerPx(li), a = new Uint16Array(px.length);
+    for (let i = 0; i < a.length; i++) { const v = px[i]; let k = idx.get(v); if (k === undefined) { k = colors.length; colors.push(v); idx.set(v, k); } a[i] = k; }
     return { name: L.name, vis: L.vis, op: L.op, mode: L.mode, d: toB64(new Uint8Array(a.buffer)) };
   });
   return { v: 1, w: st.w, h: st.h, colors, layers, pal: st.pal.slice() };
@@ -444,7 +450,7 @@ function applyData(p) {
   const was = st.w + 'x' + st.h;
   Object.assign(st, { w: p.w, h: p.h, pal: p.pal, ci: Math.min(st.ci, p.pal.length - 1) });
   p.layers.forEach((L, k) => Object.assign(st.layers[k], L));
-  afterSize(was); ui(); changed();
+  sel = null; afterSize(was); ui(); changed();
 }
 function slotTap(i, act) {
   const s = store.get(slotKey(i)); const used = s && s.v === 1;
@@ -509,10 +515,66 @@ $('#hsvOk').onclick = () => { st.pal[st.ci] = hsvToHex(hsv); palUi(); autosave()
 // ---- 元に戻す ----
 const snap = () => ({ w: st.w, h: st.h, px: st.layers.map(l => l.px.slice()) });
 function restore(s) { st.w = s.w; st.h = s.h; s.px.forEach((p, i) => { st.layers[i].px = p; }); }
-function remember() { undo.push(snap()); if (undo.length > 80) undo.shift(); redo = []; }
-function doUndo() { if (!undo.length) return; const was = st.w + 'x' + st.h; redo.push(snap()); restore(undo.pop()); afterSize(was); changed(); }
-function doRedo() { if (!redo.length) return; const was = st.w + 'x' + st.h; undo.push(snap()); restore(redo.pop()); afterSize(was); changed(); }
-function afterSize(was) { if (was !== st.w + 'x' + st.h) { fit(); syncSizeInputs(); } }
+function remember() { dropFloat(); undo.push(snap()); if (undo.length > 80) undo.shift(); redo = []; }
+function doUndo() { if (!undo.length) return; dropFloat(); sel = null; const was = st.w + 'x' + st.h; redo.push(snap()); restore(undo.pop()); afterSize(was); changed(); }
+function doRedo() { if (!redo.length) return; dropFloat(); sel = null; const was = st.w + 'x' + st.h; undo.push(snap()); restore(redo.pop()); afterSize(was); changed(); }
+function afterSize(was) { if (was !== st.w + 'x' + st.h) { sel = null; fit(); syncSizeInputs(); } }
+
+// ---- 範囲：選ぶ・動かす・コピー／切り取り／消す／貼り付け ----
+// sel は選んでいる四角（マス）。float は持ち上げて動かしている途中の絵（まだレイヤーに書き込んでいない）
+let sel = null, float = null, clip = null, allL = false;
+const targets = () => (allL ? [0, 1, 2, 3] : [st.cur]);
+const inRect = (c, r) => r && c[0] >= r.x && c[1] >= r.y && c[0] < r.x + r.w && c[1] < r.y + r.h;
+function grab(li, r, clear) {
+  const L = st.layers[li], out = new Uint32Array(r.w * r.h);
+  for (let j = 0; j < r.h; j++) for (let i = 0; i < r.w; i++) { const x = r.x + i, y = r.y + j; if (!inside(x, y)) continue; out[j * r.w + i] = L.px[y * st.w + x]; if (clear) L.px[y * st.w + x] = 0; }
+  return out;
+}
+// 動かしている絵を重ねる（透明なマスは下の絵を残す）
+function overlay(px, li) {
+  const f = float, a = f && f.px[li]; if (!a) return px;
+  for (let j = 0; j < f.h; j++) for (let i = 0; i < f.w; i++) { const v = a[j * f.w + i], x = f.x + i, y = f.y + j; if (v && inside(x, y)) px[y * st.w + x] = v; }
+  return px;
+}
+const layerPx = li => (float && float.px[li] ? overlay(st.layers[li].px.slice(), li) : st.layers[li].px);
+function dropFloat() { if (!float) return; st.layers.forEach((L, li) => overlay(L.px, li)); float = null; }
+function commitFloat() { if (float) { dropFloat(); changed(); } }
+function selCopy() {
+  if (!sel) return false;
+  const px = [null, null, null, null];
+  if (float) float.px.forEach((a, li) => { if (a) px[li] = a.slice(); });
+  else targets().forEach(li => { px[li] = grab(li, sel, false); });
+  clip = { x: sel.x, y: sel.y, w: sel.w, h: sel.h, px, single: px.filter(Boolean).length === 1 };
+  return true;
+}
+function selDel() {
+  if (!sel) return;
+  if (float) { float = null; changed(); return; } // 持ち上げる前の状態は「元に戻す」に残っている
+  remember(); targets().forEach(li => grab(li, sel, true)); changed();
+}
+function selPaste() {
+  if (!clip) return;
+  remember();
+  const x = Math.min(Math.max(clip.x, 1 - clip.w), st.w - 1), y = Math.min(Math.max(clip.y, 1 - clip.h), st.h - 1);
+  const px = [null, null, null, null];
+  if (clip.single) px[st.cur] = clip.px.find(Boolean).slice(); else clip.px.forEach((a, li) => { if (a) px[li] = a.slice(); });
+  float = { x, y, w: clip.w, h: clip.h, px }; sel = { x, y, w: clip.w, h: clip.h };
+  if (st.tool !== 'sel') st.tool = 'sel';
+  toolsUi(); changed(); flash('貼り付けました。中をドラッグで動かせます', true);
+}
+function selTap(k) {
+  if (k === 'all') { commitFloat(); allL = !allL; selBarUi(); req(); }
+  else if (k === 'copy') { if (selCopy()) flash('コピーしました', true); selBarUi(); }
+  else if (k === 'cut') { if (selCopy()) { selDel(); flash('切り取りました', true); } selBarUi(); }
+  else if (k === 'del') selDel();
+  else if (k === 'paste') selPaste();
+}
+function selBarUi() {
+  const b = $('#selBar'); b.classList.toggle('on', st.tool === 'sel');
+  b.querySelector('[data-sb=all]').classList.toggle('on', allL);
+  for (const k of ['copy', 'cut', 'del']) b.querySelector(`[data-sb=${k}]`).disabled = !sel;
+  b.querySelector('[data-sb=paste]').disabled = !clip;
+}
 
 // ---- 描画の基本 ----
 const inside = (x, y) => x >= 0 && y >= 0 && x < st.w && y < st.h;
@@ -579,7 +641,7 @@ function compositeImage(withTemp) {
   const img = new ImageData(st.w, st.h); const o = new Uint32Array(img.data.buffer);
   st.layers.forEach((L, li) => {
     if (!L.vis || !L.op) return;
-    let p = L.px;
+    let p = layerPx(li);
     if (withTemp && temp && li === st.cur) { p = p.slice(); for (const [i, v] of temp) p[i] = v; }
     const plain = L.op >= 100 && L.mode !== 'mul';
     for (let i = 0; i < o.length; i++) { const v = p[i]; if (v) o[i] = plain ? v : blend(o[i], v, L.op / 100, L.mode === 'mul'); }
@@ -608,12 +670,17 @@ function draw() {
     ctx.globalAlpha = 1;
   }
   if (st.mirror) { ctx.strokeStyle = t.accent; ctx.setLineDash([5, 4]); ctx.beginPath(); const m = Math.round(x + w / 2) + .5; ctx.moveTo(m, y - 6); ctx.lineTo(m, y + h + 6); ctx.stroke(); ctx.setLineDash([]); }
-  if (hover && inside(hover[0], hover[1]) && !act) {
+  if (sel) {
+    const rx = Math.round(x + sel.x * s) + .5, ry = Math.round(y + sel.y * s) + .5, rw = Math.round(sel.w * s) - 1, rh = Math.round(sel.h * s) - 1;
+    ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff'; ctx.strokeRect(rx, ry, rw, rh);
+    ctx.strokeStyle = '#000'; ctx.setLineDash([5, 4]); ctx.strokeRect(rx, ry, rw, rh); ctx.setLineDash([]); ctx.lineWidth = 1;
+  }
+  if (hover && inside(hover[0], hover[1]) && !act && st.tool !== 'sel') {
     const n = brush(), o = Math.floor(n / 2);
     ctx.strokeStyle = t.ink; ctx.globalAlpha = .6; ctx.strokeRect(x + (hover[0] - o) * s + .5, y + (hover[1] - o) * s + .5, n * s - 1, n * s - 1); ctx.globalAlpha = 1;
   }
   ctx.strokeStyle = t.line; ctx.strokeRect(x - .5, y - .5, w + 1, h + 1);
-  if (!flashing) $('#hud').textContent = `${st.w}×${st.h}　倍率 ${Math.round(s * 10) / 10}` + (hover && inside(...hover) ? `　(${hover[0]}, ${hover[1]})` : '');
+  if (!flashing) $('#hud').textContent = `${st.w}×${st.h}　倍率 ${Math.round(s * 10) / 10}` + (hover && inside(...hover) ? `　(${hover[0]}, ${hover[1]})` : '') + (sel ? `　範囲 ${sel.w}×${sel.h}` : '');
 }
 function fit() {
   const r = cv.getBoundingClientRect(); if (!r.width) return;
@@ -647,6 +714,13 @@ function shapeTemp() {
 function start(e) {
   const c = cellAt(pos(e)); const L = st.layers[st.cur];
   if (st.tool === 'picker') { pick(c); return; }
+  if (st.tool === 'sel') {
+    if (inRect(c, float || sel)) {
+      if (!float && !targets().some(li => st.layers[li].vis)) { flash('非表示のレイヤーは動かせません', false); return; }
+      act = { kind: 'smove', a: c, bx: (float || sel).x, by: (float || sel).y };
+    } else { commitFloat(); act = { kind: 'sel', a: c, moved: false }; sel = null; }
+    req(); selBarUi(); return;
+  }
   if (!L.vis) { flash('非表示のレイヤーには描けません', false); return; }
   if (drawing()) { remember(); act = { kind: 'stroke', last: c }; stamp(L.px, c[0], c[1], strokeColor()); req(); }
   else if (st.tool === 'fill') { if (inside(...c)) { remember(); flood(L.px, c[0], c[1], color()); if (st.mirror) flood(L.px, st.w - 1 - c[0], c[1], color()); changed(); } }
@@ -654,16 +728,34 @@ function start(e) {
 }
 function move(e) {
   const c = cellAt(pos(e)); hover = c;
-  if (!act) { req(); return; }
+  if (!act) { if (st.tool === 'sel') cursorUi(); req(); return; }
   const L = st.layers[st.cur];
   if (act.kind === 'stroke') { for (const [x, y] of linePts(act.last[0], act.last[1], c[0], c[1])) stamp(L.px, x, y, strokeColor()); act.last = c; }
   else if (act.kind === 'shape') { act.b = e.shiftKey ? constrain(act.a, c, st.tool) : c; shapeTemp(); }
+  else if (act.kind === 'sel') {
+    if (c[0] !== act.a[0] || c[1] !== act.a[1]) act.moved = true;
+    if (act.moved) {
+      const x0 = Math.max(0, Math.min(act.a[0], c[0])), y0 = Math.max(0, Math.min(act.a[1], c[1]));
+      const x1 = Math.min(st.w - 1, Math.max(act.a[0], c[0])), y1 = Math.min(st.h - 1, Math.max(act.a[1], c[1]));
+      sel = x1 >= x0 && y1 >= y0 ? { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 } : null;
+    }
+  }
+  else if (act.kind === 'smove') {
+    const dx = c[0] - act.a[0], dy = c[1] - act.a[1];
+    if (!float && (dx || dy)) { // 初めて動かしたときに、選んだ所の絵を持ち上げる
+      remember(); const px = [null, null, null, null]; targets().forEach(li => { px[li] = grab(li, sel, true); });
+      float = { ...sel, px };
+    }
+    if (float) { float.x = act.bx + dx; float.y = act.by + dy; sel = { x: float.x, y: float.y, w: float.w, h: float.h }; }
+  }
   else if (act.kind === 'pan') { const [px, py] = pos(e); view.user = true; view.x += px - act.px; view.y += py - act.py; act.px = px; act.py = py; }
   req();
 }
 function end() {
   if (!act) return;
   if (act.kind === 'stroke') changed();
+  if (act.kind === 'sel' && !act.moved) sel = null; // 選ばずにタップしただけなら、範囲を外す
+  if (act.kind === 'sel' || act.kind === 'smove') { if (act.kind === 'smove' && float) changed(); selBarUi(); }
   if (act.kind === 'shape' && temp) { remember(); const p = st.layers[st.cur].px; for (const [i, v] of temp) p[i] = v; temp = null; changed(); }
   act = null; cursorUi(); req();
 }
@@ -701,16 +793,18 @@ function toolsUi() {
   $('#tools').innerHTML = TOOLS.map(([k, n, key]) => `<button class="tool ${st.tool === k ? 'on' : ''}" data-tool="${k}" title="${n} (${key})" aria-label="${n}">${svg(k)}</button>`).join('')
     + '<hr>' + `<button class="tool ${st.mirror ? 'on' : ''}" data-tog="mirror" title="左右対称 (M)" aria-label="左右対称">${svg('mirror')}</button>`
     + '<button class="helpBtn" id="helpBtn" title="ショートカット一覧 (Q)" aria-label="ショートカット一覧">?</button>';
-  cursorUi();
+  if (st.tool !== 'sel' && (sel || float)) { commitFloat(); sel = null; req(); } // ほかの道具に替えたら、動かしていた絵を置いて範囲を外す
+  selBarUi(); cursorUi();
 }
-function cursorUi() { cv.style.cursor = act && act.kind === 'pan' ? 'grabbing' : space || st.tool === 'hand' ? 'grab' : ''; }
+function cursorUi() { cv.style.cursor = act && act.kind === 'pan' ? 'grabbing' : space || st.tool === 'hand' ? 'grab' : act && act.kind === 'smove' ? 'move' : st.tool === 'sel' && hover && inRect(hover, float || sel) ? 'move' : ''; }
 function helpUi() {
   const k = s => s.split('+').map(x => `<kbd>${esc(x)}</kbd>`).join('+');
   const rows = TOOLS.map(([, n, key]) => [k(key), n]).concat([
     [k('M'), '左右対称のオン・オフ'], [k('G'), 'グリッドのオン・オフ'], [k('0'), '全体表示'], [`${k('1')}〜${k('4')}`, 'レイヤーを選ぶ（1がいちばん下）'],
+    [`${k('Ctrl+C')} / ${k('Ctrl+X')} / ${k('Ctrl+V')}`, '範囲のコピー／切り取り／貼り付け（貼り付けた絵はそのままドラッグで動かせる）'], [k('Delete'), '範囲の絵を消す'],
     [k('Ctrl+Z'), '元に戻す'], [`${k('Ctrl+Y')} / ${k('Ctrl+Shift+Z')}`, 'やり直す'], [k('Ctrl+S'), 'セーブ／ロードを開く'],
     [`${k('Space')}+ドラッグ`, 'キャンバスを動かす（右ドラッグ・ホイールドラッグでも）'], ['ホイール', '拡大・縮小'],
-    [`${k('Shift')}+ドラッグ`, '直線は縦・横・斜め45°に、四角・楕円は正方形・正円にそろえる'], [`${k('Alt')}+クリック`, '今の道具のままスポイト（色を拾う）'], [k('Q'), 'この一覧を開く'], [k('Esc'), 'ダイアログを閉じる']]);
+    [`${k('Shift')}+ドラッグ`, '直線は縦・横・斜め45°に、四角・楕円は正方形・正円にそろえる'], [`${k('Alt')}+クリック`, '今の道具のままスポイト（色を拾う）'], [k('Q'), 'この一覧を開く'], [k('Esc'), 'ダイアログを閉じる／範囲を外す']]);
   $('#keys').innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('');
   $('#mHelp').classList.add('open');
 }
@@ -738,7 +832,7 @@ function loptUi() {
 function layersUi() {
   $('#layers').innerHTML = [3, 2, 1, 0].map(i => { const L = st.layers[i]; return `<div class="layer ${i === st.cur ? 'sel' : ''} ${L.vis ? '' : 'hidden'}" data-li="${i}">
     <button class="eye" data-eye="${i}" aria-label="${esc(L.name)}を${L.vis ? '隠す' : '表示する'}">${svg(L.vis ? 'eye' : 'eyeOff')}</button><canvas data-th="${i}"></canvas><span class="lwrap"><span class="lname" data-ln="${i}">${esc(L.name)}</span>${layerNote(i)}</span><button class="ren" data-lren="${i}" title="名前を変える" aria-label="${esc(L.name)}の名前を変える">${svg('rename')}</button></div>`; }).join('');
-  document.querySelectorAll('[data-th]').forEach(c => thumb(c, st.layers[+c.dataset.th].px));
+  document.querySelectorAll('[data-th]').forEach(c => thumb(c, layerPx(+c.dataset.th)));
   loptUi();
 }
 let pvT = 0;
@@ -749,7 +843,7 @@ function previewUi() {
     + (r ? `<figure><img src="${r.url}" width="${r.w * PV_SCALE}" height="${r.h * PV_SCALE}" alt="小鬼"><figcaption>小鬼</figcaption></figure>` : '');
 }
 // 名前の入力中に作り直すと入力が消えるので、選択は枠の切り替えだけで済ませる
-function selectLayer(i) { st.cur = i; document.querySelectorAll('.layer').forEach(r => r.classList.toggle('sel', +r.dataset.li === i)); loptUi(); autosave(); }
+function selectLayer(i) { if (i !== st.cur) commitFloat(); st.cur = i; document.querySelectorAll('.layer').forEach(r => r.classList.toggle('sel', +r.dataset.li === i)); loptUi(); autosave(); }
 // 名前の編集：表示中の名前を入力欄に差し替える。Enter・外をタップで確定、Esc で取り消し、空なら元の名前
 function editName(el, cls, max, now, done) {
   const inp = document.createElement('input');
@@ -793,6 +887,7 @@ document.addEventListener('click', e => {
   const d = t.dataset;
   if ('close' in d) t.closest('.modal').classList.remove('open');
   else if (d.tool) { st.tool = d.tool; toolsUi(); autosave(); req(); }
+  else if (d.sb) selTap(d.sb);
   else if (d.tog) { st[d.tog] = !st[d.tog]; toolsUi(); autosave(); req(); }
   else if (d.ci) { st.ci = +d.ci; palUi(); if (!['pen', 'fill', 'line', 'rect', 'rectFill', 'ellipse', 'ellipseFill'].includes(st.tool)) { st.tool = 'pen'; toolsUi(); } autosave(); }
   else if (d.eye) { const L = st.layers[+d.eye]; L.vis = !L.vis; changed(); }
@@ -865,8 +960,10 @@ $('#imFile').onchange = async e => {
 document.addEventListener('keydown', e => {
   if (e.target.matches('input')) return;
   if (e.key === 'Alt') { e.preventDefault(); return; } // Alt 単体でブラウザのメニューに行かないように
-  if (e.key === 'Escape') { document.querySelectorAll('.modal.open').forEach(m => m.classList.remove('open')); return; }
+  if (e.key === 'Escape') { if (document.querySelector('.modal.open')) document.querySelectorAll('.modal.open').forEach(m => m.classList.remove('open')); else if (sel || float) { commitFloat(); sel = null; selBarUi(); req(); } return; }
   if (document.querySelector('.modal.open')) return;
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && ['c', 'x', 'v'].includes(e.key.toLowerCase())) { e.preventDefault(); selTap({ c: 'copy', x: 'cut', v: 'paste' }[e.key.toLowerCase()]); return; }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); selDel(); return; }
   const k = e.key.toLowerCase();
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); return; }
   if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); doRedo(); return; }

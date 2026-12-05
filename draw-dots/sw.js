@@ -1,6 +1,6 @@
 // Draw Dots — オフラインで動かすための Service Worker
 // アプリを更新して公開し直すときは、VERSION の数字を上げる（古い保存ファイルは自動で入れ替わる）
-const VERSION = 1;
+const VERSION = 2;
 const CACHE = 'drawdots-v' + VERSION;
 const FILES = ['./', './index.html', './enemies-art.js', './manifest.webmanifest', './icon-32.png', './icon-192.png', './icon-512.png', './icon-maskable.png'];
 const FONT_CACHE = 'drawdots-fonts';
