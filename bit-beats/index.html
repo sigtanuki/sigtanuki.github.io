@@ -304,7 +304,8 @@ audio{width:100%;margin-top:8px}
   <h2>エクスポート</h2>
   <h3>作業データ（.bitbeats）… スマホとPCで受け渡す・続きを作る・ゲームで鳴らす</h3>
   <div class="row"><button id="exData" class="on">作業データを保存</button><button id="exDataShare" class="share">共有…</button><button id="imData">読み込む</button><input type="file" id="imFile" accept=".bitbeats,.json,.txt,application/json,text/plain" hidden></div>
-  <p class="note">ファイル名：<span class="fname" id="exName"></span><br>「共有…」から Google ドライブ・LINE・メールなどへ直接送れます。受け取った側では「読み込む」で取り込みます<span class="pcOnly">（PCではファイルを画面にドラッグしても読み込めます）</span>。</p>
+  <p class="note">ファイル名：<span class="fname" id="exName"></span><br>「共有…」から Google ドライブ・LINE・メールなどへ直接送れます。受け取った側では「読み込む」で取り込みます<span class="pcOnly">（PCではファイルを画面にドラッグしても読み込めます）</span>。共有で送ると、名前の最後に .txt が付きます（そのまま読み込めます）。</p>
+  <p class="note" id="exMsg" hidden></p>
   <h3>WAV … 音声ファイル（どのソフトでも使える）</h3>
   <div class="row"><span class="seg" id="wavSeg" style="flex:1"><button data-wav="loop" class="on">イントロ＋ループ1周</button><button data-wav="fade">ループ2周＋フェードアウト</button></span></div>
   <div class="row"><button id="wavMake" class="on">WAVを作る</button><button id="wavSave" disabled>WAVを保存</button><button id="wavShare" class="share" disabled>共有…</button></div>
@@ -1204,12 +1205,16 @@ const tstamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0')
 const baseName = () => `${(song.title || 'BitBeats').replace(/[\\/:*?"<>|\s.]+/g, '_').replace(/^_+|_+$/g, '') || 'BitBeats'}_${tstamp()}`;
 const dataName = () => baseName() + '.bitbeats';
 const dataText = () => JSON.stringify({ app: 'Bit Beats', ...song });
-async function share(blob, name) {
-  let f = new File([blob], name, { type: blob.type });
-  // Android の共有は使える種類のファイルが決まっているので、.bitbeats が通らないときは .txt を付けて送る（読み込みはどちらでもできる）
-  if (navigator.canShare && !navigator.canShare({ files: [f] })) f = new File([blob], name + '.txt', { type: 'text/plain' });
-  if (!navigator.canShare || !navigator.canShare({ files: [f] })) { flash('この端末では共有できません。保存してから送ってください', false); return; }
-  try { await navigator.share({ files: [f], title: name }); } catch (e) { if (e.name !== 'AbortError') flash('共有できませんでした', false); }
+// 結果はエクスポート画面の中に出す（画面の下の表示は、ダイアログに隠れて見えないため）
+function exMsg(t, ok) { const m = $('#exMsg'); m.textContent = t; m.style.color = ok ? 'var(--accent)' : '#f0907a'; m.hidden = !t; }
+async function share(blob, name, asText) {
+  // Android の共有は送れるファイルの種類が決まっていて .bitbeats は通らないので、作業データは .txt を付けて送る（読み込みはどちらでもできる）
+  const f = asText ? new File([blob], name + '.txt', { type: 'text/plain' }) : new File([blob], name, { type: blob.type });
+  const fallback = why => { download(blob, name); exMsg(`${why}ので、ダウンロードに保存しました。ファイルアプリやドライブから送ってください。`, false); };
+  if (!navigator.share || (navigator.canShare && !navigator.canShare({ files: [f] }))) { fallback('この端末ではファイルを共有できない'); return; }
+  exMsg('', true);
+  try { await navigator.share({ files: [f] }); exMsg('共有しました', true); }
+  catch (e) { if (e.name !== 'AbortError') fallback(`共有できなかった（${e.name}）`); }
 }
 try { if (navigator.canShare && navigator.canShare({ files: [new File(['x'], 'a.txt', { type: 'text/plain' })] })) $('#mEx').classList.add('canShare'); } catch (e) {}
 function download(blob, name) {
@@ -1259,9 +1264,9 @@ function midiBlob() {
   const head = [...str('MThd'), ...u32(6), 0, 1, 0, tracks.length, 0, PPQ];
   return new Blob([new Uint8Array(head.concat(...tracks))], { type: 'audio/midi' });
 }
-$('#exBtn').onclick = () => { $('#exName').textContent = dataName(); $('#mEx').classList.add('open'); };
+$('#exBtn').onclick = () => { $('#exName').textContent = dataName(); exMsg('', true); $('#mEx').classList.add('open'); };
 $('#exData').onclick = () => { download(new Blob([dataText()], { type: 'application/octet-stream' }), dataName()); flash('作業データを保存しました', true); };
-$('#exDataShare').onclick = () => share(new Blob([dataText()], { type: 'application/json' }), dataName());
+$('#exDataShare').onclick = () => share(new Blob([dataText()], { type: 'text/plain' }), dataName(), true);
 $('#imData').onclick = () => $('#imFile').click();
 $('#imFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) openImport(f); };
 
