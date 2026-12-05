@@ -1,6 +1,6 @@
 // Bit Beats — オフラインで動かすための Service Worker
 // アプリを更新して公開し直すときは、VERSION の数字を上げる（古い保存ファイルは自動で入れ替わる）
-const VERSION = 2;
+const VERSION = 3;
 const CACHE = 'bitbeats-v' + VERSION;
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-32.png', './icon-192.png', './icon-512.png', './icon-maskable.png'];
 const FONT_CACHE = 'bitbeats-fonts';
