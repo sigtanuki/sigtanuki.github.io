@@ -407,11 +407,17 @@ const rot=p=>{p.r=(p.r+1)%4};
 const flip=p=>{p.f=p.f?0:1;p.r=(4-p.r)%4};
 const pieceOf=id=>S.play.pieces.find(p=>p.id===id);
 function endDrag(){if(!drag)return;drag.f?.remove();try{APP.releasePointerCapture(drag.id)}catch(_){}drag=null;$('ghostL').innerHTML=''}
-function down(e){if(!S.play)return;const r=e.target.closest('rect[data-pid]');if(!r)return;e.preventDefault();
+function down(e){if(!S.play)return;const r=e.target.closest('rect[data-pid]');let pid,i;
+  if(r){pid=r.dataset.pid;i=+r.dataset.i}
+  else{// in the tray the whole slot is the target: grab the cell nearest to the finger
+    const sl=e.target.closest('.slot[data-slot]');if(!sl)return;pid=sl.dataset.slot;
+    const b=sl.querySelector('svg').getBoundingClientRect();let bd=1e9;
+    shape(pieceOf(pid)).forEach(([x,y],k)=>{const d=Math.hypot(e.clientX-b.left-(x+.5)*TC,e.clientY-b.top-(y+.5)*TC);if(d<bd){bd=d;i=k}})}
+  e.preventDefault();
   if(drag){endDrag();renderPieces(S.play.pieces);renderTray()}
   // capture on an element that is never redrawn, so moves keep arriving after the piece's own drawing is replaced
   try{APP.setPointerCapture(e.pointerId)}catch(_){}
-  const p=pieceOf(r.dataset.pid),i=+r.dataset.i;if(p.fix){try{APP.releasePointerCapture(e.pointerId)}catch(_){}$('msg').textContent='ヒントで置いたピースは動かせません';return}drag={p,i,x0:e.clientX,y0:e.clientY,moved:false,id:e.pointerId,touch:e.pointerType!=='mouse'}}
+  const p=pieceOf(pid);if(p.fix){try{APP.releasePointerCapture(e.pointerId)}catch(_){}$('msg').textContent='ヒントで置いたピースは動かせません';return}drag={p,i,x0:e.clientX,y0:e.clientY,moved:false,id:e.pointerId,touch:e.pointerType!=='mouse'}}
 function floatPos(e){const lift=drag.touch?C*.9:0,[cx,cy]=shape(drag.p)[drag.i];return[e.clientX-(cx+.5)*C,e.clientY-(cy+.5)*C-lift]}
 function snap(e){const[fx,fy]=floatPos(e),b=$('board').getBoundingClientRect();return[Math.round((fx-b.left)/C),Math.round((fy-b.top)/C)]}
 function move(e){if(!drag||e.pointerId!==drag.id)return;
