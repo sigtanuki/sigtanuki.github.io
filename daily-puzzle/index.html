@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Daily Puzzle｜日付が答えの毎日パズル</title>
+<meta name="description" content="10個のピースで盤面を埋めて、今日の月・日・曜日だけを空ける。毎日1問のカレンダーパズル。タイムを競ってXでシェアできます。">
+<meta name="theme-color" content="#6b4226">
+<link rel="icon" href="icon-180.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<!-- SNSで共有されたときのカード表示 -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="Daily Puzzle">
+<meta property="og:description" content="10個のピースで盤面を埋めて、今日の日付だけを空ける。毎日1問のカレンダーパズル。">
+<meta property="og:url" content="https://sigtanuki.github.io/daily-puzzle/">
+<meta property="og:image" content="https://sigtanuki.github.io/daily-puzzle/ogp.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday game, calm and tactile
+   IDEA a wooden desk-calendar puzzle board with ten pentomino tiles
+   PICTURE the board itself, large, with tiles in a tray below
+   COLOUR set by the unlocked theme: frame, board surface, tile colours
+   TYPE Zen Maru Gothic throughout
+   LAYOUT one phone screen: header, board, tray, buttons; centred column on desktop */
+:root{color-scheme:light dark;--bg:light-dark(#f6f1e7,#191612);--ink:light-dark(#2b2118,#efe6d8);--sub:light-dark(#7a6a58,#b3a48f);--c:44px;--tc:16px;
+--frame:#6b4226;--frame2:#8a5a36;--surf:#f4e6cc;--bink:#3d2a1a;--mark:#d0342c;--btn:#6b4226;--btnink:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Zen Maru Gothic",system-ui,sans-serif;overflow-x:clip;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.app{max-width:520px;margin:0 auto;padding:max(10px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:flex;flex-direction:column;align-items:center;gap:10px;min-height:100%}
+header{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px}
+h1{font-size:24px;line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:900}
+.date{color:var(--sub);font-size:14px;font-weight:700}
+.stats{display:flex;justify-content:center;gap:18px;font-size:16px;line-height:1;margin-top:-2px}
+.stats span{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.stats b{font-weight:900;font-size:18px;font-variant-numeric:tabular-nums}
+.timer{font-size:30px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1;letter-spacing:.02em}
+.frame{position:relative;padding:12px;border-radius:14px;background:var(--fbg,linear-gradient(160deg,var(--frame2),var(--frame)));box-shadow:inset 0 2px 0 rgba(255,255,255,.25),inset 0 -3px 0 rgba(0,0,0,.25),0 6px 0 color-mix(in srgb,var(--frame) 60%,#000)}
+.board{position:relative;width:calc(var(--c)*7);height:calc(var(--c)*8);touch-action:none}
+.grid{position:absolute;inset:0;display:grid;grid-template-columns:repeat(7,var(--c));grid-template-rows:repeat(8,var(--c))}
+.cell{display:grid;place-items:center;background:var(--surf);color:var(--bink);font-weight:700;font-size:calc(var(--c)*.34);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--bink) 30%,transparent);line-height:1}
+.cell.mo{font-size:calc(var(--c)*.3)}
+.cell.sun{color:var(--sun,#c8312b)}.cell.sat{color:var(--sat,#2a62b8)}
+.cell.none{background:transparent;box-shadow:none}
+.cell.deco.mt::after{display:none}
+.yr{display:flex;align-items:center;gap:calc(var(--c)*.15)}
+.yr svg{width:calc(var(--c)*.85);height:calc(var(--c)*.85);filter:drop-shadow(0 0 6px rgba(255,241,184,.6))}
+.cell.deco::after{content:"";width:34%;height:34%;transform:rotate(45deg);background:var(--dia,color-mix(in srgb,var(--frame) 70%,var(--surf)));box-shadow:var(--diag,none);border-radius:2px}
+.cell.tg{background:color-mix(in srgb,var(--mark) 26%,var(--surf));font-weight:900}
+.year{grid-column:span 3;display:grid;place-items:center;color:var(--yr,color-mix(in srgb,#fff 82%,var(--frame)));font-weight:900;font-size:calc(var(--c)*.5);letter-spacing:.06em;text-shadow:var(--yrs,0 -1px 0 rgba(0,0,0,.35));font-variant-numeric:tabular-nums}
+.cell.r0c0{border-top-left-radius:6px}
+.layer{position:absolute;inset:0;pointer-events:none}
+.sheet.dlg{align-items:center}
+.sheet.dlg .panel{border-radius:18px;max-width:340px;margin:16px;text-align:center}
+.sheet.dlg p{line-height:1.6}
+.sheet.dlg .ctl{justify-content:center}
+.layer svg{position:absolute;overflow:visible}
+.layer svg rect{pointer-events:auto}
+.ghost rect{fill:color-mix(in srgb,var(--ink) 22%,transparent);pointer-events:none!important}
+.ghost.bad rect{fill:rgba(200,40,40,.28)}
+.cover{position:absolute;inset:0;border-radius:6px;background:var(--surf);color:var(--bink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:16px}
+.cover .big{font-size:clamp(40px,12vw,58px);font-weight:900;line-height:1.05;letter-spacing:-.02em}
+.cover .wd{font-size:20px;font-weight:700}
+.cover p{margin:0;font-size:14px;color:color-mix(in srgb,var(--bink) 70%,transparent);max-width:20em}
+.btn{font:inherit;font-weight:900;font-size:17px;min-height:46px;padding:0 22px;border-radius:12px;border:0;background:var(--btn);color:var(--btnink);box-shadow:0 4px 0 color-mix(in srgb,var(--btn) 55%,#000);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 color-mix(in srgb,var(--btn) 55%,#000)}
+.btn:focus-visible{outline:3px solid var(--mark);outline-offset:3px}
+.btn.sub{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--ink) 35%,transparent)}
+.btn.sub:active{transform:none;background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.tray{width:100%;min-height:calc(var(--tc)*5 + 12px);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px 12px;touch-action:none;padding:6px 0}
+.slot{padding:4px;border-radius:8px;line-height:0}
+.slot.sel{background:color-mix(in srgb,var(--ink) 10%,transparent);outline:2px solid color-mix(in srgb,var(--ink) 40%,transparent)}
+.slot svg{overflow:visible}
+.ctl{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.msg{min-height:22px;font-size:14px;font-weight:700;color:var(--mark);text-align:center}
+.shake{animation:sh .3s}
+@keyframes sh{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.clear{width:100%;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.clear h2{margin:0;font-size:32px;line-height:1.05;font-weight:900}
+.clear .t{font-size:44px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1}
+.clear p{margin:0;color:var(--sub);font-size:15px}
+.unlock{font-weight:700;color:var(--ink);background:color-mix(in srgb,var(--mark) 14%,transparent);padding:8px 12px;border-radius:10px}
+.hr{display:flex;align-items:center;gap:6px}
+.hbtns{display:flex;flex-direction:column;align-items:center;gap:2px}
+.gear.help{width:32px;height:32px;border-radius:50%;font:inherit;font-size:18px;font-weight:900;line-height:1;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--ink) 35%,transparent)}
+.help-p h3{margin:16px 0 6px;font-size:16px}
+.help-p p,.help-p li{font-size:14px;line-height:1.65;margin:0}
+.help-p ul{margin:0;padding-left:1.2em}
+.help-p ul.marks{list-style:none;padding:0}
+.help-p .marks b{display:inline-block;width:1.8em}
+.gear{width:44px;height:44px;border:0;border-radius:12px;background:none;color:var(--ink);display:grid;place-items:center;cursor:pointer}
+.gear:active{background:color-mix(in srgb,var(--ink) 10%,transparent)}
+.gear:focus-visible{outline:3px solid var(--mark)}
+.sheet{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
+.panel{width:100%;max-width:520px;max-height:88%;overflow-y:auto;background:var(--bg);border-radius:18px 18px 0 0;padding:14px max(16px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.ph{display:flex;justify-content:space-between;align-items:center;position:sticky;top:-14px;background:var(--bg);padding:4px 0 8px;z-index:1}
+.ph h2{margin:0;font-size:24px;font-weight:900}
+.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:10px 8px;padding:12px 0;border-bottom:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}
+.sw:last-of-type{border-bottom:0}
+.sw button{font:inherit;font-size:11px;white-space:nowrap;letter-spacing:-.02em;font-weight:700;color:var(--ink);background:none;border:0;padding:4px 0;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;min-height:44px;line-height:1.25}
+.sw i{display:flex;align-items:flex-end;justify-content:center;gap:3px;padding-bottom:6px;width:52px;height:52px;border-radius:12px;border:6px solid;box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.sw i b{width:10px;height:10px;border-radius:3px}
+.sw small{font-size:11px;color:var(--sub)}
+.sw button.on i{outline:3px solid var(--ink);outline-offset:2px}
+.sw button.lock i{filter:grayscale(1);opacity:.4}
+.sw button.lock span{opacity:.5}
+.lockmsg{position:sticky;bottom:0;margin:14px 0 0;padding:10px 12px;border-radius:12px;background:var(--ink);color:var(--bg);font-size:14px;font-weight:700;line-height:1.5}
+.board.win .cell.tg{animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{background:color-mix(in srgb,var(--mark) 50%,var(--surf))}}
+@media (prefers-reduced-motion:reduce){.shake,.board.win .cell.tg{animation:none}}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div><h1>Daily Puzzle</h1><div class="date" id="hdate"></div></div>
+    <div class="timer" id="timer">0:00</div>
+    <div class="hr">
+      <div class="hbtns">
+      <button class="gear" id="setBtn" aria-label="テーマ変更"><svg viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="3.6" stroke-dasharray="3.22 3.22"/><circle cx="12" cy="12" r="6.4" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg></button>
+      <button class="gear help" id="helpBtn" aria-label="遊び方">?</button>
+      </div>
+    </div>
+  </header>
+  <div class="stats">
+    <span title="ヒントなしでクリアした回数">⭐<b id="stNh">0</b></span>
+    <span title="クリアした回数">👍<b id="stCl">0</b></span>
+    <span title="連続クリア日数">🔥<b id="streak">0</b></span>
+  </div>
+  <div class="frame" id="frame">
+    <div class="board" id="board">
+      <div class="grid" id="grid"></div>
+      <div class="layer" id="pieces"></div>
+      <div class="layer" id="ghostL"></div>
+      <div class="cover" id="cover">
+        <div class="wd" id="cvM"></div>
+        <div class="big" id="cvD"></div>
+        <p>色の変わった「月・日・曜日」だけを空けて、10個のピースで盤面を埋めます。スタートを押すと盤面が見え、時間を計り始めます。</p>
+        <button class="btn" id="startBtn">スタート</button>
+      </div>
+    </div>
+  </div>
+  <div id="play" hidden style="width:100%;display:flex;flex-direction:column;align-items:center;gap:6px">
+    <div class="tray" id="tray"></div>
+    <div class="msg" id="msg"></div>
+    <div class="ctl">
+      <button class="btn sub" id="flipBtn">反転</button>
+      <button class="btn sub" id="hintBtn">ヒント</button>
+      <button class="btn sub" id="backBtn">全部戻す</button>
+    </div>
+  </div>
+  <section class="clear" id="clear" hidden>
+    <h2>クリア！</h2>
+    <div class="t" id="ctime"></div>
+    <p id="cinfo"></p>
+    <div class="unlock" id="cunlock" hidden></div>
+    <div class="ctl">
+      <a class="btn" id="share" target="_blank" rel="noopener">Xでシェア</a>
+      <button class="btn sub" id="nextBtn" hidden>今日の問題へ</button>
+    </div>
+    <p>明日も新しい日付で遊べます。</p>
+  </section>
+</div>
+<div class="sheet dlg" id="hintDlg" hidden>
+  <div class="panel" role="dialog" aria-label="ヒント">
+    <h2>ヒントを使いますか？</h2>
+    <p>ピースを1つ、解答例の位置に置いて固定します。<br>かわりに経過時間が <b>+10:00</b> されます。</p>
+    <div class="ctl"><button class="btn" id="hintOk">使う</button><button class="btn sub" id="hintNo">やめる</button></div>
+  </div>
+</div>
+<div class="sheet" id="helpSheet" hidden>
+  <div class="panel help-p" role="dialog" aria-label="遊び方">
+    <div class="ph"><h2>遊び方</h2><button class="btn sub" id="closeHelp">閉じる</button></div>
+    <h3>ルール</h3>
+    <p>10個のピースで盤面を埋めて、色の変わった今日の「月・日・曜日」の3マスだけを空けます。全部置けたらクリアです。問題は1日1回、日付が答えです。</p>
+    <h3>操作</h3>
+    <ul>
+      <li>ドラッグ：ピースを盤面に置く・動かす（盤面の外に出すとトレイに戻る）</li>
+      <li>タップ：ピースを回す</li>
+      <li>反転：選んだピースを裏返す</li>
+      <li>全部戻す：置いたピースをトレイに戻す</li>
+      <li>ヒント：ピースを1つ、正しい位置に固定します。かわりにタイムが +10:00 されます。固定したピースは縁取りされ、動かせません</li>
+    </ul>
+    <h3>記録</h3>
+    <ul class="marks">
+      <li><b>⭐</b>ヒントなしでクリアした回数</li>
+      <li><b>👍</b>クリアした回数</li>
+      <li><b>🔥</b>連続でクリアした日数</li>
+    </ul>
+  </div>
+</div>
+<div class="sheet" id="sheet" hidden>
+  <div class="panel" role="dialog" aria-label="テーマ変更">
+    <div class="ph"><h2>テーマ変更</h2><button class="btn sub" id="closeSet">閉じる</button></div>
+    <div id="thList"></div>
+  </div>
+</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="gMetal" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".7"/><stop offset=".42" stop-color="#fff" stop-opacity=".05"/><stop offset=".55" stop-color="#000" stop-opacity=".08"/><stop offset=".8" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#000" stop-opacity=".2"/></linearGradient></defs></svg>
+<script>
+{
+const $=id=>document.getElementById(id);
+const APP=document.querySelector('.app');
+const WDJ=['日','月','火','水','木','金','土'],WDE=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+// board 7x8: months, days, weekdays, 3 decorative cells; null = outside
+const LAY=[];
+const MOE=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+for(let r=0;r<2;r++){const row=[];for(let c=0;c<6;c++)row.push({k:'M'+(r*6+c+1),t:MOE[r*6+c],cls:'mo'});row.push({k:'X',cls:'deco'});LAY.push(row)}
+for(let r=0;r<4;r++){const row=[];for(let c=0;c<7;c++)row.push({k:'D'+(r*7+c+1),t:String(r*7+c+1)});LAY.push(row)}
+LAY.push([{k:'D29',t:'29'},{k:'D30',t:'30'},{k:'D31',t:'31'},...[0,1,2,3].map(w=>({k:'W'+w,t:WDE[w],cls:'mo'+(w==0?' sun':'')}))]);
+LAY.push([null,null,null,{k:'X',cls:'deco'},...[4,5,6].map(w=>({k:'W'+w,t:WDE[w],cls:'mo'+(w==6?' sat':'')}))]);
+const ON=(x,y)=>y>=0&&y<8&&x>=0&&x<7&&!!LAY[y][x];
+const SH={I:[[0,0],[0,1],[0,2],[0,3],[0,4]],L:[[0,0],[0,1],[0,2],[0,3],[1,3]],N:[[1,0],[1,1],[0,2],[1,2],[0,3]],P:[[0,0],[1,0],[0,1],[1,1],[0,2]],T:[[0,0],[1,0],[2,0],[1,1],[1,2]],U:[[0,0],[2,0],[0,1],[1,1],[2,1]],V:[[0,0],[0,1],[0,2],[1,2],[2,2]],W:[[0,0],[0,1],[1,1],[1,2],[2,2]],Y:[[1,0],[0,1],[1,1],[1,2],[1,3]],Z:[[0,0],[1,0],[1,1],[1,2],[2,2]]};
+const IDS=Object.keys(SH);
+// k: base = from the start, clear = total clears, streak = best streak, season = only in month u
+// fx: stud = toy block studs, grain = wood grain, metal = metal shine, stars = starry frame
+const TH=[
+{id:'kurumi',n:'くるみ',k:'base',f:'#6b4226',f2:'#8f5c37',s:'#f4e6cc',i:'#3d2a1a',m:'#d0342c',lk:['#ffd34d','rgba(61,42,26,.75)'],p:['#c8553d','#e09f3e','#5b8e7d','#3a6ea5','#8e5572','#d9822b','#6a994e','#a63d40','#4f8fa8','#9c6644']},
+{id:'choco',n:'チョコミント',k:'clear',u:1,f:'#3e2418',f2:'#6a4030',s:'#e3f6ee',i:'#3e2418',m:'#7b3f2a',lk:['#ffffff','#3e2418','.16 .1'],p:['#9be3c8','#5d3a2a','#c7f0de','#3e2418','#6fd3b0','#8a5a40','#b3ecd6','#4a2c20','#84dcbc','#a06b4f']},
+{id:'wood',n:'木製',k:'clear',u:4,fx:'grain',f:'#7a4a22',f2:'#a8733f',s:'#ecd3a8',i:'#4a2c12',m:'#b5462a',lk:['#e8c15a','#3a1f0a'],p:['#c8995e','#8b5a2b','#e0bb85','#6f4423','#b07a45','#d6aa70','#5e3a1c','#c08a52','#9a6534','#e6c795']},
+{id:'toy',n:'トイブロック',k:'clear',u:8,fx:'stud',f:'#1565c0',f2:'#1e88e5',s:'#fafafa',i:'#1a237e',m:'#e53935',lk:['#ffeb3b','#1a237e'],p:['#e53935','#fdd835','#1e88e5','#43a047','#fb8c00','#8e24aa','#00acc1','#f06292','#7cb342','#5d4037']},
+{id:'cyber',n:'サイバー',k:'clear',u:15,nh:1,fx:'cyber',f:'#05060f',f2:'#141a3a',s:'#0b1020',i:'#7df9ff',m:'#ff2bd6',dg:'#00e5ff',lk:['#ff2bd6','rgba(5,6,15,.6)'],lkg:1,p:['#39ff14','#00e5ff','#00ff9c','#2979ff','#76ff03','#00b3ff','#1de9b6','#448aff','#00ffd5','#64ffda']},
+{id:'mblue',n:'メタルブルー',k:'streak',u:3,fx:'metal',f:'#0b2a5c',f2:'#4d8ff0',s:'#e0eafa',i:'#0b2350',m:'#0d47a1',lk:['#e9f1ff','#0b2350'],p:['#1f5fd1','#4f8ff5','#0f3f99','#7fb0ff','#2a6fe0','#5c9cff','#163f8c','#94c0ff','#3a7ff0','#bcd6ff']},
+{id:'mred',n:'メタルレッド',k:'streak',u:5,fx:'metal',f:'#4a1015',f2:'#c0535b',s:'#f6e6e6',i:'#3a0c10',m:'#b3121f',lk:['#ffe9ea','#3a0c10'],p:['#c0392b','#e06666','#8e1b1b','#f19999','#a8323a','#d65050','#6f1218','#e88080','#b84040','#f4b0b0']},
+{id:'myellow',n:'メタルイエロー',k:'streak',u:7,fx:'metal',f:'#5a4100',f2:'#d4b13c',s:'#fbf4dc',i:'#3d2c00',m:'#b8860b',lk:['#fff7d6','#3d2c00'],p:['#d4a017','#f0c75e','#b8860b','#ffd970','#c99a2e','#e6b422','#a67c00','#f5d88a','#cfa53a','#ffe08a']},
+{id:'mwhite',n:'レインボーパール',k:'streak',u:15,fx:'pearl',f:'#a9a3b4',f2:'#f6f3f0',s:'#dcdfe5',i:'#2a2d36',m:'#8a7fb0',lk:['#ffd76a','#5a4f78'],p:['#f4f1ec','#ebe4f0','#e3edf3','#f2e5e8','#e5f0e8','#f5eedf','#e8e8f2','#f1e9f3','#e2eeec','#efe7dc']},
+{id:'s1',n:'お正月',k:'season',u:1,f:'#9b1b1b',f2:'#c8382c',s:'#fff8ea',i:'#3a1a10',m:'#c8382c',lk:['#f2c14e','#5a0f0f'],p:['#c8382c','#d4a017','#2e6b3a','#e9e0c8','#1d1d1d','#e8b4b8','#b8860b','#6b8f3a','#a12a2a','#e6c35c']},
+{id:'s2',n:'雪',k:'season',u:2,f:'#5b7fa6',f2:'#9dbcdc',s:'#ffffff',i:'#24364d',m:'#3f7fc0',lk:['#ffffff','#3f7fc0','.14 .09'],p:['#cfe3f5','#9cc3e6','#e8f1fa','#6f9ccc','#b8d4ee','#4f7fb0','#dbe9f6','#88b0d8','#a9c9e9','#5e8cbf']},
+{id:'s3',n:'桜',k:'season',u:3,f:'#b55a76',f2:'#d27d97',s:'#fff2f4',i:'#5a2333',m:'#c2185b',lk:['#ffffff','#c2185b'],p:['#f4a6b8','#e07a97','#ffc9d6','#c4567a','#f6c7a0','#9fcf9a','#eb94a8','#d0607f','#f1b6c6','#b98390']},
+{id:'s4',n:'草原',k:'season',u:4,f:'#4f7a2a',f2:'#7aa843',s:'#f7fbe9',i:'#2a3d14',m:'#e0a800',lk:['#ffe066','#2a3d14'],p:['#8bc34a','#cddc39','#689f38','#fff176','#aed581','#ffb74d','#7cb342','#f48fb1','#9ccc65','#dce775']},
+{id:'s5',n:'森',k:'season',u:5,f:'#2d3b1f',f2:'#4f5f33',s:'#eef1e2',i:'#1e2a12',m:'#8d5a2b',lk:['#f0c36a','#1e2a12'],p:['#2e5e3a','#4a7c3f','#6b8e4e','#1f4a2e','#8a6a3f','#3f6b4a','#a3b86c','#5c4326','#2f7a5a','#7a9a5a']},
+{id:'s6',n:'梅雨',k:'season',u:6,f:'#4a5670',f2:'#7a87a3',s:'#eef0f6',i:'#262d40',m:'#6a4fa8',lk:['#ffffff','#4a3f8a','.2 .1'],p:['#7e6bc4','#5b8bd0','#a58ad8','#4a6fb5','#c3a6e6','#6aa3c9','#8f7fd0','#9bb6e0','#5c58a8','#b9c7ea']},
+{id:'s7',n:'海',k:'season',u:7,f:'#04263b',f2:'#0b5873',s:'#d3ecef',i:'#06283a',m:'#ff6f61',lk:['#ff8a7a','#06283a'],p:['#0b6e8a','#1597a8','#0a4f6e','#36b6b0','#1d7f9e','#5fc8c0','#0e3d5c','#2aa198','#127c8c','#7fd6cf']},
+{id:'s8',n:'空',k:'season',u:8,f:'#4aa8d8',f2:'#a6dcf3',s:'#fbfeff',i:'#1d4e6b',m:'#3a9bd0',lk:['#ffffff','#2a7fb0'],p:['#9fd8f2','#c8f0e4','#7cc7e8','#e2f6fb','#a8e6d6','#b9e2f5','#86d0c9','#d5eefa','#6fc0e0','#bfeef0']},
+{id:'s9',n:'月夜',k:'season',u:9,fx:'stars',f:'#0f1633',f2:'#2b3566',s:'#1c2550',i:'#f3e9c6',m:'#f5d76e',lk:['#f5d76e','rgba(15,22,51,.7)'],lkg:1,p:['#f5d76e','#3e4f8f','#e8e2c8','#5a6bb0','#c9b458','#2c3a75','#a9b4e0','#ffe9a0','#46559a','#8090c8']},
+{id:'s10',n:'ハロウィン',k:'season',u:10,f:'#2b1838',f2:'#4b2a5e',s:'#fff0dc',i:'#2b1838',m:'#ff7a1a',lk:['#ff8a1f','#2b1838','.2 .1'],p:['#ff7a1a','#6a2c8f','#2b2b2b','#8bc34a','#ffa94d','#9b59b6','#4a4a4a','#ffd166','#e85d04','#5e3a7a']},
+{id:'s11',n:'紅葉',k:'season',u:11,f:'#6b2a14',f2:'#9c4422',s:'#fff4e4',i:'#3d1a0c',m:'#c0392b',lk:['#f2c230','#3d1a0c'],p:['#d1452b','#f28c28','#f6c343','#a8321e','#e86a2c','#c9a227','#8c2f1b','#f4a259','#b5651d','#e0b04a']},
+{id:'s12',n:'クリスマス',k:'season',u:12,f:'#14532d',f2:'#1f7a44',s:'#fffaf2',i:'#173d22',m:'#c62828',lk:['#c62828','#ffffff','.14 .14'],p:['#c62828','#2e7d32','#d4a017','#e9e4d8','#8e1b1b','#43a047','#f0c75e','#1b5e20','#e57373','#a5d6a7']}];
+const KEY='dailypuzzle.v1';
+let S={theme:'kurumi',streak:0,last:null,best:0,clears:0,nohint:0,play:null,clear:null};
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+if(typeof S.theme!=='string')S.theme='kurumi';S.clears=S.clears||0;
+delete S.testAll;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const dk=d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+const fromK=k=>{const[a,b,c]=k.split('-').map(Number);return new Date(a,b-1,c)};
+const todayK=()=>dk(new Date());
+const yestK=k=>{const d=fromK(k);d.setDate(d.getDate()-1);return dk(d)};
+const fmt=ms=>{let s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s/60)%60;s%=60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s).padStart(2,'0')};
+const curStreak=()=>{const t=todayK();return(S.last===t||S.last===yestK(t))?S.streak:0};
+let C=44,TC=16,sel=null,drag=null,timerI=null,gid=0;
+const shape=p=>{let c=SH[p.id].map(([x,y])=>[p.f?-x:x,y]);for(let r=0;r<p.r;r++)c=c.map(([x,y])=>[-y,x]);const mx=Math.min(...c.map(v=>v[0])),my=Math.min(...c.map(v=>v[1]));return c.map(([x,y])=>[x-mx,y-my])};
+const targets=k=>{const d=fromK(k);return['M'+(d.getMonth()+1),'D'+d.getDate(),'W'+d.getDay()]};
+function svgOf(p,c,col,extra=''){const cs=shape(p),w=Math.max(...cs.map(v=>v[0]))+1,h=Math.max(...cs.map(v=>v[1]))+1,g=Math.max(1,c*.05),set=new Set(cs.map(v=>v+''));let r='';
+  cs.forEach(([x,y],i)=>{r+=`<rect data-pid="${p.id}" data-i="${i}" x="${x*c+g}" y="${y*c+g}" width="${c-2*g}" height="${c-2*g}" rx="${c*.16}" fill="${col}"/>`;
+    if(set.has([x+1,y]+''))r+=`<rect data-pid="${p.id}" data-i="${i}" x="${x*c+c/2}" y="${y*c+g}" width="${c}" height="${c-2*g}" fill="${col}"/>`;
+    if(set.has([x,y+1]+''))r+=`<rect data-pid="${p.id}" data-i="${i}" x="${x*c+g}" y="${y*c+c/2}" width="${c-2*g}" height="${c}" fill="${col}"/>`
+    // fill the pinhole left between the bridges in the middle of a 2x2 block
+    if(set.has([x+1,y]+'')&&set.has([x,y+1]+'')&&set.has([x+1,y+1]+''))r+=`<rect data-pid="${p.id}" data-i="${i}" x="${x*c+c/2}" y="${y*c+c/2}" width="${c}" height="${c}" fill="${col}"/>`});
+  const t=th(),k=IDS.indexOf(p.id),NP='style="pointer-events:none"';let d='';
+  // pearl: the whole piece outline washed with a rainbow sheen that runs across the piece
+  if(t.fx==='pearl'){const id='pl'+(++gid),a=k*.63+.4,L=c*3.2,hs=['#ffb3d1','#ffe9b0','#a8f0e0','#a9c8ff','#d9b3ff'];
+    d+=`<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${Math.cos(a)*L}" y2="${Math.sin(a)*L}" spreadMethod="reflect">${hs.map((_,j)=>`<stop offset="${j/4}" stop-color="${hs[(j+k)%5]}" stop-opacity=".6"/>`).join('')}</linearGradient></defs>`;
+    d+=r.replace(/ data-pid="[^"]*" data-i="[^"]*"/g,'').replace(/fill="[^"]*"/g,`fill="url(#${id})" ${NP}`)}
+  // wood: long, faint grain lines that run unbroken along the piece's long side
+  if(t.fx==='grain'){const id='wd'+(++gid),W=c*6.5,H=c*2.4,vert=h>w;
+    const ln=[[.06,.08,.05,.1],[.14,.07,.02,.16],[.33,-.1,.035,.09],[.39,-.09,.015,.15],[.58,.12,.06,.07],[.71,-.06,.02,.13],[.88,.09,.03,.1]].map(([fy,a,sw,op])=>{const y=H*fy,A=c*a;return`<path d="M0 ${y}C${W*.2} ${y-A} ${W*.3} ${y+A} ${W*.5} ${y}S${W*.8} ${y-A} ${W} ${y}" stroke="#4a250c" stroke-opacity="${op}" stroke-width="${c*sw}" fill="none"/>`}).join('');
+    d+=`<defs><pattern id="${id}" patternUnits="userSpaceOnUse" width="${W}" height="${H}" patternTransform="${vert?'rotate(90) ':''}translate(${-k*c*.73} ${k*c*.31})">${ln}</pattern></defs>`;
+    d+=r.replace(/ data-pid="[^"]*" data-i="[^"]*"/g,'').replace(/fill="[^"]*"/g,`fill="url(#${id})" ${NP}`)}
+  // cyber: a bright neon line along the outer edge of the translucent piece
+  if(t.fx==='cyber'){let e='';cs.forEach(([x,y])=>{const a=x*c+g,b=y*c+g,A=(x+1)*c-g,B=(y+1)*c-g,o=(dx,dy)=>set.has([x+dx,y+dy]+'');
+      const L=o(-1,0)?x*c:a,R=o(1,0)?(x+1)*c:A,T=o(0,-1)?y*c:b,D=o(0,1)?(y+1)*c:B;
+      if(!o(0,-1))e+=`M${L} ${b}H${R}`;if(!o(0,1))e+=`M${L} ${B}H${R}`;if(!o(-1,0))e+=`M${a} ${T}V${D}`;if(!o(1,0))e+=`M${A} ${T}V${D}`});
+    d+=`<path d="${e}" stroke="${col}" stroke-width="${c*.06}" stroke-linecap="square" fill="none"/>`}
+  // season: one large illustration and one small one on each piece
+  const mm=M(t);if(mm){const mc=inkOn(col)==='#ffffff'?'#ffffff':t.f,bigI=k%5,smallI=(k+3)%5,A=mm.fixed||k%2===0?mm.a:mm.b,B=A===mm.a?mm.b:mm.a;
+    cs.forEach(([x,y],i)=>{const X=x*c,Y=y*c;
+      if(i===bigI)d+=`<g transform="translate(${X+c*.15} ${Y+c*.15}) scale(${c*.7/24})" opacity=".92">${A(mc)}</g>`;
+      else if(i===smallI)d+=`<g transform="translate(${X+c*.46} ${Y+c*.1}) scale(${c*.42/24}) rotate(${(k%3-1)*15} 12 12)" opacity=".85">${B(mc)}</g>`})}
+  cs.forEach(([x,y])=>{const X=x*c,Y=y*c,cx=X+c/2,cy=Y+c/2;
+    if(t.fx!=='grain'&&t.fx!=='cyber'&&!mm)d+=t.fx==='metal'?`<rect x="${X+g}" y="${Y+g}" width="${c-2*g}" height="${c-2*g}" rx="${c*.16}" fill="url(#gMetal)" ${NP}/>`:`<rect x="${X+c*.18}" y="${Y+c*.14}" width="${c*.64}" height="${c*.1}" rx="${c*.05}" fill="#fff" opacity=".28" ${NP}/>`;
+    if(t.fx==='stud')d+=`<circle cx="${cx}" cy="${cy+c*.03}" r="${c*.24}" fill="rgba(0,0,0,.18)"/><circle cx="${cx}" cy="${cy}" r="${c*.24}" fill="${col}"/><circle cx="${cx-c*.07}" cy="${cy-c*.07}" r="${c*.08}" fill="#fff" opacity=".45"/>`});
+  // hinted (fixed) pieces get an outline just inside their edge, in each theme's own style
+  if(p.fix){const q=c*.11;let e='';
+    cs.forEach(([x,y])=>{const o=(dx,dy)=>set.has([x+dx,y+dy]+''),a=x*c+q,b=y*c+q,A=(x+1)*c-q,B=(y+1)*c-q;
+      // a side runs on to the cell edge where the piece carries on, and one inset further round an inner corner
+      const lo=(n,dg,edge)=>o(...n)?(o(...dg)?edge-q:edge):null,hi=(n,dg,edge)=>o(...n)?(o(...dg)?edge+q:edge):null;
+      if(!o(0,-1))e+=`M${lo([-1,0],[-1,-1],x*c)??a} ${b}H${hi([1,0],[1,-1],(x+1)*c)??A}`;
+      if(!o(0,1))e+=`M${lo([-1,0],[-1,1],x*c)??a} ${B}H${hi([1,0],[1,1],(x+1)*c)??A}`;
+      if(!o(-1,0))e+=`M${a} ${lo([0,-1],[-1,-1],y*c)??b}V${hi([0,1],[-1,1],(y+1)*c)??B}`;
+      if(!o(1,0))e+=`M${A} ${lo([0,-1],[1,-1],y*c)??b}V${hi([0,1],[1,1],(y+1)*c)??B}`});
+    const[lc,hc,ds]=t.lk||['#ffd34d','rgba(0,0,0,.5)'],da=ds?`stroke-dasharray="${ds.split(' ').map(v=>v*c).join(' ')}"`:'';
+    d+=`<path d="${e}" stroke="${hc}" stroke-width="${c*.085}" stroke-linecap="round" fill="none" ${NP}/>`;
+    d+=`<path d="${e}" stroke="${lc}" stroke-width="${c*.04}" stroke-linecap="${ds?'butt':'round'}" ${da} fill="none" ${NP} ${t.lkg?`style="filter:drop-shadow(0 0 ${c*.05}px ${lc})"`:''}/>`}
+  const sh=t.fx==='cyber'?`drop-shadow(0 0 ${c*.12}px ${col})`:`drop-shadow(0 ${c*.05}px 0 rgba(0,0,0,.3))`;
+  return`<svg width="${w*c}" height="${h*c}" viewBox="0 0 ${w*c} ${h*c}" ${extra}><g filter="${sh}">${t.fx==='cyber'?`<g opacity=".5">${r}</g>`:r}<g ${NP}>${d}</g></g></svg>`}
+// seasonal illustrations, drawn in a 24x24 box; C is a colour that stands out on the piece
+const W_='stroke="#fff" stroke-width=".5"';
+const P_={
+plum:C=>`<g fill="${C}"><circle cx="12" cy="5.6" r="4"/><circle cx="18.1" cy="10" r="4"/><circle cx="15.8" cy="17.2" r="4"/><circle cx="8.2" cy="17.2" r="4"/><circle cx="5.9" cy="10" r="4"/></g><circle cx="12" cy="12.4" r="2.6" fill="#f2c14e"/>`,
+kadomatsu:C=>`<g fill="#2e6b3a" ${W_}><circle cx="5.5" cy="13" r="2.4"/><circle cx="18.5" cy="13" r="2.4"/></g><g fill="#5aa55a" ${W_}><path d="M7.2 6.5 10 4.8V17H7.2z"/><path d="M10.6 3 13.4 1.3V17h-2.8z"/><path d="M14 7.5l2.8-1.7V17H14z"/></g><g fill="#d9edc8"><path d="M7.2 6.5 10 4.8v.8L7.2 7.3z"/><path d="M10.6 3l2.8-1.7v.8L10.6 3.8z"/><path d="M14 7.5l2.8-1.7v.8L14 8.3z"/></g><path d="M5 16.5h14l-1.2 6H6.2z" fill="#c9a46b" ${W_}/><path d="M5.4 18.5h13.2M5.8 20.5h12.4" stroke="#8a6a3a" stroke-width=".8"/>`,
+snowman:C=>`<g fill="#fff" stroke="#9bb3c9" stroke-width=".8"><circle cx="12" cy="16.3" r="5.6"/><circle cx="12" cy="8.3" r="3.9"/></g><rect x="9.2" y="2" width="5.6" height="3.4" rx=".6" fill="#3b4a5a"/><rect x="8" y="4.8" width="8" height="1.1" rx=".5" fill="#3b4a5a"/><path d="M8.6 11.4h6.8v1.6H8.6zM13.4 12.4h1.8v3h-1.8z" fill="#e53935"/><g fill="#33404d"><circle cx="10.6" cy="7.8" r=".6"/><circle cx="13.4" cy="7.8" r=".6"/><circle cx="12" cy="15.5" r=".6"/><circle cx="12" cy="18" r=".6"/></g><path d="M12 9l2.6.6-2.6.6z" fill="#f57c00"/>`,
+snowflake:C=>`<g stroke="${C}" stroke-width="1.8" stroke-linecap="round" fill="none"><path d="M12 2v20M3.3 7l17.4 10M3.3 17l17.4-10"/><path d="M9.5 3.6 12 6l2.5-2.4M9.5 20.4 12 18l2.5 2.4M3.7 10.4l3.3-1-.9-3.3M20.3 13.6l-3.3 1 .9 3.3M3.7 13.6l3.3 1-.9 3.3M20.3 10.4l-3.3-1 .9-3.3"/></g>`,
+sakura:C=>`<g fill="${C}">${[0,72,144,216,288].map(a=>`<path transform="rotate(${a} 12 12)" d="M12 12C9 9 8.7 4.5 10.8 2.4L12 4l1.2-1.6C15.3 4.5 15 9 12 12z"/>`).join('')}</g><circle cx="12" cy="12" r="1.8" fill="#ffd36b"/>`,
+meadow:C=>`<path d="M3 22c1-5 2.5-8 5-10M8.5 22c0-4 .3-6.5-1.5-9.5M13 22c.5-3.5 2-6 4.5-7.5" stroke="${C}" stroke-width="1.6" stroke-linecap="round" fill="none"/><g fill="#f8a5c2" ${W_}>${[0,60,120,180,240,300].map(a=>`<ellipse cx="17" cy="4.2" rx="1.6" ry="2.7" transform="rotate(${a} 17 7)"/>`).join('')}</g><circle cx="17" cy="7" r="1.8" fill="#ffd36b"/>`,
+tree:C=>`<path d="M12 1.5 5 10.5h4l-5.5 7.5h17L15 10.5h4z" fill="${C}"/><rect x="10.5" y="18" width="3" height="4.5" fill="${C}"/>`,
+hydrangea:C=>`<g fill="#6aa36f"><ellipse cx="7" cy="19" rx="4.6" ry="2.2" transform="rotate(-25 7 19)"/><ellipse cx="17" cy="19" rx="4.6" ry="2.2" transform="rotate(25 17 19)"/></g>${[[12,5.5,0],[8,8.5,1],[16,8.5,2],[10,12,2],[14,12,0],[6,13,0],[18,13,1],[12,15.5,1]].map(([x,y,j])=>{const f=['#9b8ad6','#7fa8e6','#c0a8e8'][j];return[[-1.3,-1.3],[1.3,-1.3],[-1.3,1.3],[1.3,1.3]].map(([a,b])=>`<circle cx="${x+a}" cy="${y+b}" r="1.45" fill="${f}" stroke="#fff" stroke-width=".35"/>`).join('')}).join('')}`,
+umbrella:C=>`<path d="M3 12a9 9 0 0 1 18 0c-1.5-1.2-3-1.2-4.5 0-1.5-1.2-3-1.2-4.5 0-1.5-1.2-3-1.2-4.5 0-1.5-1.2-3-1.2-4.5 0z" fill="${C}"/><path d="M12 12v7a2 2 0 0 1-4 0M12 3V1.6" stroke="${C}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`,
+fish:C=>`<path d="M2.5 13c3.2-5.2 10.2-6 14-.2-3.8 5.8-10.8 5-14 .2z" fill="${C}"/><path d="M15.8 12.8l5.7-4.3v8.6z" fill="${C}"/><circle cx="6.6" cy="12" r="1.1" fill="#000" fill-opacity=".45"/><g fill="none" stroke="${C}" stroke-width="1.2"><circle cx="18.5" cy="4.5" r="1.8"/><circle cx="14.5" cy="2.6" r="1.1"/></g>`,
+shell:C=>`<path d="M12 20.5 3.6 9.6a9.6 9.6 0 0 1 16.8 0z" fill="#f7c2b0" ${W_}/><path d="M12 20.5 5.4 6.6M12 20.5 8.6 4.4M12 20.5V3.6M12 20.5l3.4-16.1M12 20.5l6.6-13.9" stroke="#d9866b" stroke-width=".8"/><path d="M9.5 20.2h5l-.8 2.3h-3.4z" fill="#e8a08a" ${W_}/>`,
+cloud:C=>`<path d="M5.5 19a4.6 4.6 0 0 1 .3-9.2 6.2 6.2 0 0 1 11.8-1.3A5.2 5.2 0 0 1 17.5 19z" fill="#ffffff" stroke="#9cc3da" stroke-width="1"/>`,
+plane:C=>`<g fill="#ffffff" stroke="#7fa9c4" stroke-width=".7" stroke-linejoin="round"><path d="M15 11 9.5 3.5H7.8L10.6 11zM15 13l-5.5 7.5H7.8l2.8-7.5zM4.2 11 2.8 7.2h1.6L7 11z"/><path d="M3 12c0-.7 1-1.2 2.5-1.2h14c1.6 0 2.8.5 2.8 1.2s-1.2 1.2-2.8 1.2h-14C4 13.2 3 12.7 3 12z"/></g><circle cx="19" cy="12" r=".5" fill="#7fa9c4"/>`,
+dango:C=>`<path d="M4 17.5h16v1.8H4z" fill="#b08850"/><path d="M5.5 19.3h13l-1.8 3H7.3z" fill="#c9a46b"/><g fill="#fffaf0" stroke="#d6ccb4" stroke-width=".6"><circle cx="8.6" cy="14.3" r="3.2"/><circle cx="15.4" cy="14.3" r="3.2"/><circle cx="12" cy="8.8" r="3.2"/></g>`,
+star:C=>`<path d="M12 3l1.6 5.4 5.4 1.6-5.4 1.6L12 17l-1.6-5.4L5 10l5.4-1.6z" fill="${C}"/>`,
+moon:C=>`<circle cx="12" cy="12" r="9.5" fill="#fff1b8"/><g fill="#e6d08a" fill-opacity=".55"><circle cx="9" cy="9.5" r="2.2"/><circle cx="14.5" cy="14" r="1.6"/><circle cx="15" cy="8" r="1"/></g>`,
+pumpkin:C=>`<g fill="${C}"><ellipse cx="8" cy="14.5" rx="5" ry="6.5"/><ellipse cx="16" cy="14.5" rx="5" ry="6.5"/><ellipse cx="12" cy="14.5" rx="4.6" ry="7.2"/></g><path d="M12 7.6c0-2.2 1-3.8 3.2-4.4" stroke="${C}" stroke-width="2" fill="none" stroke-linecap="round"/><g fill="#000" fill-opacity=".38"><path d="M7.5 12.5l2.2 2.4H5.3zM16.5 12.5l2.2 2.4h-4.4zM8 17.5h8l-1.3 2h-5.4z"/></g>`,
+candy:C=>`<g fill="#ff7eb0" ${W_}><path d="M7.5 12 2.5 8v8zM16.5 12l5-4v8z"/><circle cx="12" cy="12" r="5"/></g><path d="M8.6 9.2c2 .8 4.4 4.3 6.8 5.6M9.6 15.4c1.6-.2 3.8-3.6 5.2-6" stroke="#fff" stroke-width="1.3" fill="none" stroke-linecap="round"/>`,
+momiji:C=>`<g fill="${C}">${[[-90,10.5,2.3],[-48,9.6,2.2],[-132,9.6,2.2],[-10,7.6,1.9],[-170,7.6,1.9],[30,4.6,1.4],[150,4.6,1.4]].map(([a,L,w])=>`<path transform="translate(12 13.5) rotate(${a})" d="M0 0C${L*.3} ${-w} ${L*.65} ${-w*.9} ${L} 0C${L*.65} ${w*.9} ${L*.3} ${w} 0 0z"/>`).join('')}</g><path d="M12 13.5l1.6 9" stroke="${C}" stroke-width="1.3" stroke-linecap="round"/>`,
+ginkgo:C=>`<path d="M12 14.5C6.5 13.8 3 9 3.4 4.6 6.6 6 9.4 5.6 11.4 7.4L12 9.6l.6-2.2c2-1.8 4.8-1.4 8-2.8.4 4.4-3.1 9.2-8.6 9.9z" fill="#f2c230" stroke="#8a6410" stroke-width="1.1" stroke-linejoin="round"/><path d="M12 14.5v8" stroke="#c99a1a" stroke-width="1.4" stroke-linecap="round"/><path d="M12 13.8 7 7.5M12 13.8l5-6.3M12 13.8V10" stroke="#d9a81f" stroke-width=".5"/>`,
+holly:C=>`<g transform="rotate(180 12 12)"><g fill="${C}"><ellipse cx="7.5" cy="14" rx="6.2" ry="3.1" transform="rotate(-28 7.5 14)"/><ellipse cx="16.5" cy="14" rx="6.2" ry="3.1" transform="rotate(28 16.5 14)"/></g><g fill="#e53935" stroke="#fff" stroke-opacity=".5" stroke-width=".6"><circle cx="12" cy="9.6" r="2.3"/><circle cx="9.6" cy="7.4" r="2.1"/><circle cx="14.4" cy="7.4" r="2.1"/></g></g>`,
+present:C=>`<rect x="4.5" y="10.5" width="15" height="11" rx="1" fill="#e53935" ${W_}/><rect x="3.5" y="7.5" width="17" height="3.6" rx="1" fill="#ef5350" ${W_}/><path d="M10.8 7.5h2.4v14h-2.4z" fill="#ffd54a"/><g fill="none" stroke="#ffd54a" stroke-width="1.6"><path d="M12 7.5C10 3.5 6.5 4 7.5 6.2 8.2 7.4 10.5 7.5 12 7.5zM12 7.5c2-4 5.5-3.5 4.5-1.3-.7 1.2-3 1.3-4.5 1.3z"/></g>`};
+// per season: a and b alternate as the large picture on pieces (fixed: a is always the large one);
+// frame lists the pictures for the frame pattern, deco the three corner cells, moon goes beside the year
+const MOT={
+s1:{a:P_.plum,b:P_.kadomatsu},s2:{a:P_.snowman,b:P_.snowflake},s3:{a:P_.sakura},s4:{a:P_.meadow},s5:{a:P_.tree},
+s6:{a:P_.hydrangea,b:P_.umbrella},s7:{a:P_.fish,b:P_.shell},s8:{a:P_.cloud,b:P_.plane},
+s9:{a:P_.dango,b:P_.star,fixed:true,frame:null,deco:[P_.dango,P_.dango,P_.dango],moon:P_.moon},
+s10:{a:P_.pumpkin,b:P_.candy},s11:{a:P_.momiji,b:P_.ginkgo},s12:{a:P_.holly,b:P_.present}};
+const M=t=>{const o=MOT[t.id];if(!o)return null;const b=o.b||o.a;
+  return{a:o.a,b,fixed:!!o.fixed,frame:o.frame===undefined?[o.a,b]:o.frame,deco:o.deco||[b,o.a,b],moon:o.moon}};
+const motifTile=t=>{const mm=M(t);if(!mm||!mm.frame)return'';const[f1,f2]=mm.frame;const sv=`<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 56 56"><g opacity=".3"><g transform="translate(3 4) scale(.75)">${f1('#ffffff')}</g><g transform="translate(31 30) scale(.62) rotate(18 12 12)">${f2('#ffffff')}</g></g></svg>`;return`url("data:image/svg+xml,${encodeURIComponent(sv)}") 0 0/56px 56px,`};
+// a light or dark mark, whichever stands out on the piece colour
+const inkOn=hex=>{const n=parseInt(hex.slice(1),16),l=(.299*(n>>16)+.587*(n>>8&255)+.114*(n&255))/255;return l>.6?'#1a1a1a':'#ffffff'};
+const curMonth=()=>new Date().getMonth()+1;
+// unlocked by play, ignoring the test switch
+const earned=t=>t.k==='base'||t.k==='clear'&&S.clears>=t.u&&(S.nohint||0)>=(t.nh||0)||t.k==='streak'&&S.best>=t.u||t.k==='season'&&curMonth()===t.u;
+const avail=earned;
+const th=()=>{const t=TH.find(t=>t.id===S.theme);return t&&avail(t)?t:TH[0]};
+const colOf=id=>th().p[IDS.indexOf(id)];
+// what the player still has to do, shown when a locked theme is tapped
+const lockInfo=t=>t.k==='clear'?(t.nh?`${t.u}回クリアして、そのうち${t.nh}回以上をヒントなしでクリアすると使えます（いま ${S.clears} 回・ヒントなし ${S.nohint||0} 回）`:`${t.u}回クリアすると使えます（いま ${S.clears} 回）`)
+  :t.k==='streak'?`連続クリアの最高記録が ${t.u} 日になると使えます（いままでの最高 ${S.best} 日）`:`${t.u}月の間だけ使えます`;
+function applyTheme(){const t=th(),R=document.documentElement.style;R.setProperty('--frame',t.f);R.setProperty('--frame2',t.f2);R.setProperty('--surf',t.s);R.setProperty('--bink',t.i);R.setProperty('--mark',t.m);R.setProperty('--btn',t.f);
+  if(t.dg){R.setProperty('--dia',t.dg);R.setProperty('--diag',`0 0 6px ${t.dg},0 0 12px ${t.dg}`)}else{R.removeProperty('--dia');R.removeProperty('--diag')}
+  const dark=inkOn(t.s)==='#ffffff';R.setProperty('--sun',dark?'#ff8a80':'#c8312b');R.setProperty('--sat',dark?'#8ab4ff':'#2a62b8');
+  const lightFrame=inkOn(t.f)!=='#ffffff';R.setProperty('--yr',lightFrame?'#5f586e':'color-mix(in srgb,#fff 82%,var(--frame))');R.setProperty('--yrs',lightFrame?'0 1px 0 rgba(255,255,255,.8)':'0 -1px 0 rgba(0,0,0,.35)');
+  const base=`linear-gradient(160deg,${t.f2},${t.f})`;
+  R.setProperty('--fbg',t.fx==='pearl'?'linear-gradient(125deg,#f6f3f0 0%,#f5cfe0 18%,#fbeccb 34%,#cdeee6 50%,#cbdcfb 66%,#e3d0f7 82%,#f6f3f0 100%)':t.fx==='metal'?`linear-gradient(135deg,${t.f2} 0%,${t.f} 32%,${t.f2} 52%,${t.f} 78%,${t.f2} 100%)`:t.fx==='cyber'?`linear-gradient(rgba(0,229,255,.22) 1px,transparent 1px) 0 0/12px 12px,linear-gradient(90deg,rgba(255,43,214,.2) 1px,transparent 1px) 0 0/12px 12px,${base}`
+    :motifTile(t)+(t.fx==='stars'?`radial-gradient(circle at 30% 40%,#fffd 0 1px,transparent 1.6px) 0 0/37px 41px,radial-gradient(circle at 70% 70%,#fff9 0 1px,transparent 1.5px) 0 0/53px 29px,`:'')+base)}
+function size(){const w=Math.min(innerWidth,520)-32-24,h=innerHeight-(S.clear?.date&&!S.play?330:300);C=Math.max(30,Math.min(60,Math.floor(Math.min(w/7,h/8))));TC=Math.max(11,Math.round(C*.36));document.documentElement.style.setProperty('--c',C+'px');document.documentElement.style.setProperty('--tc',TC+'px')}
+function occ(skip){const o=new Map;for(const p of S.play.pieces)if(p.on&&p.id!==skip)for(const[x,y]of shape(p))o.set((p.x+x)+','+(p.y+y),p.id);return o}
+function fits(p,x,y){const o=occ(p.id);return shape(p).every(([a,b])=>ON(x+a,y+b)&&!o.has((x+a)+','+(y+b)))}
+function renderGrid(k){const tg=k?targets(k):[],yr=fromK(k||todayK()).getFullYear(),t=th(),mm=M(t),dc=inkOn(t.s)==='#ffffff'?t.i:t.f;let di=0;
+  $('grid').innerHTML=LAY.map(row=>row.map((c,x)=>c?(c.cls==='deco'&&mm?`<div class="cell deco mt"><svg viewBox="0 0 24 24" width="76%" height="76%">${mm.deco[di++](dc)}</svg></div>`:`<div class="cell ${c.cls||''} ${tg.includes(c.k)?'tg':''}">${c.t||''}</div>`):x===0?`<div class="year">${mm?.moon?`<span class="yr"><svg viewBox="0 0 24 24">${mm.moon()}</svg>${yr}</span>`:yr}</div>`:'').join('')).join('')}
+function renderPieces(pcs){$('pieces').innerHTML=(pcs||[]).filter(p=>p.on).map(p=>svgOf(p,C,colOf(p.id),`style="left:${p.x*C}px;top:${p.y*C}px"`)).join('')}
+function renderTray(){$('tray').innerHTML=S.play.pieces.filter(p=>!p.on).map(p=>`<div class="slot ${sel===p.id?'sel':''}" data-slot="${p.id}">${svgOf(p,TC,colOf(p.id))}</div>`).join('')}
+function setHeader(k){const d=fromK(k);$('hdate').textContent=`${d.getMonth()+1}/${d.getDate()}(${WDJ[d.getDay()]})`;$('streak').textContent=curStreak();$('stCl').textContent=S.clears;$('stNh').textContent=S.nohint||0}
+const elapsed=pl=>Date.now()-pl.start+(pl.pen||0);
+function tick(){if(S.play)$('timer').textContent=fmt(elapsed(S.play))}
+function render(){
+  applyTheme();size();if(!$('sheet').hidden)renderSet();
+  const t=todayK(),cl=S.clear,pl=S.play;
+  $('board').classList.remove('win');
+  if(pl){setHeader(pl.date);renderGrid(pl.date);renderPieces(pl.pieces);renderTray();$('cover').hidden=true;$('play').hidden=false;$('clear').hidden=true;tick();if(!timerI)timerI=setInterval(tick,250);return}
+  clearInterval(timerI);timerI=null;$('play').hidden=true;
+  if(cl&&(cl.date===t||cl.date===yestK(t)&&cl.fresh)){setHeader(cl.date);renderGrid(cl.date);renderPieces(cl.layout);$('cover').hidden=true;$('board').classList.add('win');$('timer').textContent=fmt(cl.ms);showClear();return}
+  setHeader(t);renderGrid(null);renderPieces([]);$('timer').textContent='0:00';$('clear').hidden=true;$('cover').hidden=false;
+  const d=new Date();$('cvM').textContent=`${d.getFullYear()}年${d.getMonth()+1}月`;$('cvD').textContent=`${d.getDate()}日（${WDJ[d.getDay()]}）`}
+function showClear(){const cl=S.clear,d=fromK(cl.date),t=fmt(cl.ms),st=curStreak();$('clear').hidden=false;$('ctime').textContent=t;
+  $('cinfo').textContent=`${d.getMonth()+1}/${d.getDate()}(${WDJ[d.getDay()]})　連続 ${st} 日`+(cl.hints?`　ヒント ${cl.hints} 回`:'');
+  const txt=`Daily Puzzle ${d.getMonth()+1}/${d.getDate()}(${WDE[d.getDay()]})を ${t} でクリアしました${cl.hints?'！':'⭐'}`;$('share').href='https://x.com/intent/post?text='+encodeURIComponent(txt);
+  $('cunlock').hidden=!cl.unlock;if(cl.unlock)$('cunlock').textContent=`新しいテーマ${cl.unlock}が使えるようになりました`;
+  $('nextBtn').hidden=cl.date===todayK()}
+function renderSet(){const cur=th().id,mo=curMonth(),season=TH.find(t=>t.k==='season'&&t.u===mo);
+  // row 1: always + this month, row 2: by clears, row 3: by streak
+  const rows=[[TH[0],season],TH.filter(t=>t.k==='clear'),TH.filter(t=>t.k==='streak')];
+  $('thList').innerHTML=rows.filter(r=>r.length).map(r=>`<div class="sw">${r.map(t=>{const ok=avail(t);
+    return`<button data-th="${t.id}" class="${cur===t.id?'on':''} ${ok?'':'lock'}" aria-label="${t.n}${ok?'':'（まだ使えません）'}"><i style="background:${t.s};border-color:${t.f}">${t.p.slice(0,3).map(c=>`<b style="background:${c}"></b>`).join('')}</i><span>${t.n}</span></button>`}).join('')}</div>`).join('')+`<p class="lockmsg" id="lockMsg" hidden></p>`}
+function start(){const k=todayK();S.play={date:k,start:Date.now(),pieces:IDS.map(id=>({id,r:0,f:0,x:0,y:0,on:false}))};S.clear=null;sel=null;save();render()}
+function win(){const pl=S.play,ms=elapsed(pl),k=pl.date;
+  const before=new Set(TH.filter(earned).map(t=>t.id));
+  if(!pl.hints)S.nohint=(S.nohint||0)+1;
+  if(S.last===yestK(k))S.streak++;else if(S.last!==k)S.streak=1;S.last=k;S.best=Math.max(S.best,S.streak);S.clears++;
+  const nu=TH.filter(t=>t.k!=='season'&&earned(t)&&!before.has(t.id)).map(t=>`「${t.n}」`).join('');
+  S.clear={date:k,ms,layout:pl.pieces,unlock:nu||null,fresh:true,hints:pl.hints||0};S.play=null;save();render()}
+function check(){const ps=S.play.pieces;if(ps.some(p=>!p.on)){$('msg').textContent='';return}
+  const o=occ(null),tg=targets(S.play.date);let bad=false;LAY.forEach((row,y)=>row.forEach((c,x)=>{if(c&&tg.includes(c.k)&&o.has(x+','+y))bad=true}));
+  if(bad)$('msg').textContent='今日の日付のマスがかくれています';else win()}
+function shake(el){el.classList.remove('shake');void el.offsetWidth;el.classList.add('shake')}
+function turn(p,fn,anchor){const before=shape(p),old={r:p.r,f:p.f};fn(p);if(!p.on){return true}
+  const after=shape(p),i=anchor??0,nx=p.x+before[i][0]-after[i][0],ny=p.y+before[i][1]-after[i][1];
+  for(const[dx,dy]of[[0,0],[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]])if(fits(p,nx+dx,ny+dy)){p.x=nx+dx;p.y=ny+dy;return true}
+  p.r=old.r;p.f=old.f;return false}
+const rot=p=>{p.r=(p.r+1)%4};
+const flip=p=>{p.f=p.f?0:1;p.r=(4-p.r)%4};
+const pieceOf=id=>S.play.pieces.find(p=>p.id===id);
+function endDrag(){if(!drag)return;drag.f?.remove();try{APP.releasePointerCapture(drag.id)}catch(_){}drag=null;$('ghostL').innerHTML=''}
+function down(e){if(!S.play)return;const r=e.target.closest('rect[data-pid]');if(!r)return;e.preventDefault();
+  if(drag){endDrag();renderPieces(S.play.pieces);renderTray()}
+  // capture on an element that is never redrawn, so moves keep arriving after the piece's own drawing is replaced
+  try{APP.setPointerCapture(e.pointerId)}catch(_){}
+  const p=pieceOf(r.dataset.pid),i=+r.dataset.i;if(p.fix){try{APP.releasePointerCapture(e.pointerId)}catch(_){}$('msg').textContent='ヒントで置いたピースは動かせません';return}drag={p,i,x0:e.clientX,y0:e.clientY,moved:false,id:e.pointerId,touch:e.pointerType!=='mouse'}}
+function floatPos(e){const lift=drag.touch?C*.9:0,[cx,cy]=shape(drag.p)[drag.i];return[e.clientX-(cx+.5)*C,e.clientY-(cy+.5)*C-lift]}
+function snap(e){const[fx,fy]=floatPos(e),b=$('board').getBoundingClientRect();return[Math.round((fx-b.left)/C),Math.round((fy-b.top)/C)]}
+function move(e){if(!drag||e.pointerId!==drag.id)return;
+  if(!drag.moved){if(Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)<8)return;drag.moved=true;sel=drag.p.id;drag.p.on=false;renderPieces(S.play.pieces);renderTray();
+    const f=document.createElement('div');f.style.cssText='position:fixed;left:0;top:0;pointer-events:none;z-index:50';f.innerHTML=svgOf(drag.p,C,colOf(drag.p.id));document.body.appendChild(f);drag.f=f}
+  const[fx,fy]=floatPos(e);drag.f.style.transform=`translate(${fx}px,${fy}px) scale(1.04)`;
+  const[gx,gy]=snap(e),cs=shape(drag.p),ok=fits(drag.p,gx,gy),near=cs.some(([a,b])=>ON(gx+a,gy+b));
+  $('ghostL').innerHTML=near?`<div class="ghost ${ok?'':'bad'}">${cs.map(([a,b])=>`<svg style="left:${(gx+a)*C}px;top:${(gy+b)*C}px" width="${C}" height="${C}"><rect x="2" y="2" width="${C-4}" height="${C-4}" rx="6"/></svg>`).join('')}</div>`:''}
+function up(e){if(!drag||e.pointerId!==drag.id)return;const d=drag;const[gx,gy]=d.moved?snap(e):[0,0];endDrag();
+  if(d.moved){if(fits(d.p,gx,gy)){d.p.x=gx;d.p.y=gy;d.p.on=true}}
+  else{sel=d.p.id;if(!turn(d.p,rot,d.i))shake($('frame'))}
+  save();renderPieces(S.play.pieces);renderTray();check()}
+document.addEventListener('pointerdown',down);
+addEventListener('pointermove',move,{passive:false});
+addEventListener('pointerup',up);addEventListener('pointercancel',e=>{if(drag&&e.pointerId===drag.id){endDrag();if(S.play){save();renderTray();renderPieces(S.play.pieces)}}});
+document.addEventListener('touchmove',e=>{if(drag)e.preventDefault()},{passive:false});
+for(const el of[$('board'),$('tray')])el.addEventListener('touchstart',e=>{if(e.target.closest?.('rect[data-pid]'))e.preventDefault()},{passive:false});
+$('startBtn').onclick=start;
+// --- hint: a small exact-cover solver over the 53 board cells ---
+const CI=[];{let n=0;for(let y=0;y<8;y++)for(let x=0;x<7;x++)CI.push(ON(x,y)?n++:-1)}
+const NC=CI.filter(v=>v>=0).length;
+const BY=Array.from({length:NC},()=>[]);
+for(const id of IDS){const seen=new Set;for(let f=0;f<2;f++)for(let r=0;r<4;r++){const cs=shape({id,r,f}),key=cs.map(v=>v+'').sort().join(';');if(seen.has(key))continue;seen.add(key);
+  for(let y=0;y<8;y++)for(let x=0;x<7;x++)if(cs.every(([a,b])=>ON(x+a,y+b))){const idx=cs.map(([a,b])=>CI[(y+b)*7+x+a]);BY[Math.min(...idx)].push({id,r,f,x,y,idx})}}}
+const cellsOf=p=>shape(p).map(([a,b])=>CI[(p.y+b)*7+p.x+a]);
+function solveWith(keep,k){const filled=new Uint8Array(NC),used=new Set;
+  LAY.forEach((row,y)=>row.forEach((c,x)=>{if(c&&targets(k).includes(c.k))filled[CI[y*7+x]]=1}));
+  for(const p of keep){for(const i of cellsOf(p)){if(filled[i])return null;filled[i]=1}used.add(p.id)}
+  const out=[];
+  const rec=()=>{let e=0;while(e<NC&&filled[e])e++;if(e===NC)return true;
+    for(const pl of BY[e]){if(used.has(pl.id)||pl.idx.some(i=>filled[i]))continue;
+      pl.idx.forEach(i=>filled[i]=1);used.add(pl.id);out.push(pl);
+      if(rec())return true;
+      out.pop();used.delete(pl.id);pl.idx.forEach(i=>filled[i]=0)}
+    return false};
+  return rec()?out:null}
+function hint(){const pl=S.play;if(!pl)return;
+  // keep what the player has placed if it can still be finished, otherwise keep only the pinned pieces
+  let sol=solveWith(pl.pieces.filter(p=>p.on),pl.date);
+  if(!sol)sol=solveWith(pl.pieces.filter(p=>p.fix),pl.date);
+  if(!sol||!sol.length){$('msg').textContent='ヒントを出せませんでした';return}
+  const same=(a,p)=>p.on&&cellsOf(p).sort().join()===[...a.idx].sort().join();
+  const cand=sol.filter(a=>!same(a,pieceOf(a.id))),pool=cand.length?cand:sol,h=pool[Math.floor(Math.random()*pool.length)],p=pieceOf(h.id);
+  Object.assign(p,{r:h.r,f:h.f,x:h.x,y:h.y,on:true,fix:true});
+  const mine=new Set(h.idx);for(const q of pl.pieces)if(q!==p&&q.on&&!q.fix&&cellsOf(q).some(i=>mine.has(i)))q.on=false;
+  pl.pen=(pl.pen||0)+600000;pl.hints=(pl.hints||0)+1;if(sel===p.id)sel=null;
+  save();renderPieces(pl.pieces);renderTray();tick();check();if(S.play)$('msg').textContent='ヒントを使いました（+10:00）'}
+$('hintBtn').onclick=()=>{if(!S.play)return;if(S.play.pieces.every(p=>p.fix))return;$('hintDlg').hidden=false};
+$('hintNo').onclick=()=>{$('hintDlg').hidden=true};
+$('hintOk').onclick=()=>{$('hintDlg').hidden=true;hint()};
+$('hintDlg').onclick=e=>{if(e.target===$('hintDlg'))$('hintDlg').hidden=true};
+$('flipBtn').onclick=()=>{if(!S.play||!sel){$('msg').textContent='先にピースをタップして選んでください';return}const p=pieceOf(sel);if(!turn(p,flip,0))shake($('frame'));save();renderPieces(S.play.pieces);renderTray();check()};
+$('backBtn').onclick=()=>{if(!S.play)return;S.play.pieces.forEach(p=>{if(!p.fix)p.on=false});save();renderPieces(S.play.pieces);renderTray();$('msg').textContent=''};
+$('nextBtn').onclick=()=>{S.clear.fresh=false;save();render()};
+$('thList').onclick=e=>{const b=e.target.closest('button[data-th]');if(!b)return;const t=TH.find(t=>t.id===b.dataset.th);
+  if(!avail(t)){const m=$('lockMsg');m.textContent=`「${t.n}」は、${lockInfo(t)}`;m.hidden=false;shake(m);return}
+  S.theme=t.id;save();render()};
+$('setBtn').onclick=()=>{$('sheet').hidden=false;renderSet()};
+$('closeSet').onclick=()=>{$('sheet').hidden=true};
+$('helpBtn').onclick=()=>{$('helpSheet').hidden=false};
+$('closeHelp').onclick=()=>{$('helpSheet').hidden=true};
+$('helpSheet').onclick=e=>{if(e.target===$('helpSheet'))$('helpSheet').hidden=true};
+$('sheet').onclick=e=>{if(e.target===$('sheet'))$('sheet').hidden=true};
+addEventListener('keydown',e=>{if(e.key==='Escape'){$('sheet').hidden=true;$('helpSheet').hidden=true;$('hintDlg').hidden=true}});
+// a puzzle left unfinished from an earlier day is dropped on a fresh load
+if(S.play&&S.play.date!==todayK())S.play=null;
+if(S.clear&&S.clear.date!==todayK())S.clear.fresh=false;
+addEventListener('resize',()=>{if(!drag)render()});
+render();
+}
+</script>
+</body>
+</html>
