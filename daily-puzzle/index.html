@@ -380,7 +380,7 @@ function draw(){
   const d=new Date();$('cvM').textContent=`${d.getFullYear()}年${d.getMonth()+1}月`;$('cvD').textContent=`${d.getDate()}日（${WDJ[d.getDay()]}）`}
 function showClear(){const cl=S.clear,d=fromK(cl.date),t=fmt(cl.ms),st=curStreak();$('clear').hidden=false;$('ctime').textContent=t;
   $('cinfo').textContent=`${d.getMonth()+1}/${d.getDate()}(${WDJ[d.getDay()]})　連続 ${st} 日`+(cl.hints?`　ヒント ${cl.hints} 回`:'');
-  const txt=`Daily Puzzle ${d.getMonth()+1}/${d.getDate()}(${WDE[d.getDay()]})を ${t} でクリアしました${cl.hints?'！':'⭐'}`;$('share').href='https://x.com/intent/post?text='+encodeURIComponent(txt)+'&url='+encodeURIComponent(GAME_URL);
+  const txt=`Daily Puzzle ${d.getMonth()+1}/${d.getDate()}(${WDE[d.getDay()]})を ${t} でクリアしました${cl.hints?'！':'⭐'}`;$('share').href='https://x.com/intent/post?text='+encodeURIComponent(txt+'\n'+GAME_URL);
   $('cunlock').hidden=!cl.unlock;if(cl.unlock)$('cunlock').textContent=`新しいテーマ${cl.unlock}が使えるようになりました`;
   $('nextBtn').hidden=cl.date===todayK()}
 function renderSet(){const cur=th().id,mo=curMonth(),season=TH.find(t=>t.k==='season'&&t.u===mo);

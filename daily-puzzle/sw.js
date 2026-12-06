@@ -1,6 +1,6 @@
 // Daily Puzzle — オフラインでも開けるようにする Service Worker
 // 公開し直すときは VERSION の数字を上げる（古い保存ファイルは自動で入れ替わる）
-const VERSION = 1;
+const VERSION = 2;
 const CACHE = 'dailypuzzle-v' + VERSION;
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-32.png', './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable.png'];
 const FONT_CACHE = 'dailypuzzle-fonts';
