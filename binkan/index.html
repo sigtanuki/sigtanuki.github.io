@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>ビンカン</title>
+<meta name="description" content="落ちてくる瓶と缶をスライダーで左右に仕分けるミニゲーム。3回ミスで終了、どこまで記録を伸ばせるか。">
+<meta name="theme-color" content="#0f4a43">
+<link rel="icon" href="icon-32.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<!-- SNSで共有されたときのカード表示 -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="ビンカン">
+<meta property="og:description" content="落ちてくる瓶と缶をスライダーで仕分けよう。3回ミスで終了、どこまで記録を伸ばせるか。">
+<meta property="og:url" content="https://sigtanuki.github.io/binkan/">
+<meta property="og:image" content="https://sigtanuki.github.io/binkan/ogp.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 明るく元気なリサイクル工場のミニゲーム
+   IDEA: 町の資源回収マシン。シュートを落ちてくる瓶と缶を、切り替えレバーで左右の回収箱へ
+   PICTURE: 深緑の機械の筐体、中央のシュート、分岐板、下に「びん」「かん」の回収箱
+   COLOUR and TYPE: 深緑の筐体 #0f4a43、回収マークの黄色 #ffc93c、缶の赤 #e8483b、瓶の緑ガラス。M PLUS Rounded 1c
+   LAYOUT: 上に数と点、中央にシュート、下に大きなスライダー。縦一列、PCでも幅は最大480px */
+:root{color-scheme:light dark;--bg:light-dark(#d9e7e1,#08201d);--ink:#f4fbf7;--case:#0f4a43;--case2:#0a3832;--yel:#ffc93c;--red:#e8483b;--grn:#3fae6a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "M PLUS Rounded 1c",system-ui,sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#app{height:100dvh;max-width:480px;margin:0 auto;display:flex;flex-direction:column;background:var(--case);box-shadow:0 0 0 6px var(--case2),0 20px 60px #0006;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px 6px}
+h1{margin:0;font-size:22px;font-weight:800;letter-spacing:.02em;color:var(--yel);flex:none}
+.hud{margin-left:auto;display:flex;gap:8px}
+.chip{background:var(--case2);border-radius:10px;padding:3px 10px;font-weight:800;font-size:15px;white-space:nowrap}
+.chip b{color:var(--yel);font-size:18px}
+.life{font-size:18px;letter-spacing:1px;color:#ff5a6e}.life i{font-style:normal;opacity:.2}
+.life.hit{animation:hit .4s}@keyframes hit{30%{transform:scale(1.3)}}
+@media(max-width:380px){h1{font-size:18px}.chip{padding:3px 7px;font-size:13px}.chip b{font-size:16px}.hud{gap:5px}}
+@media(prefers-reduced-motion:reduce){.life.hit{animation:none}}
+#stage{position:relative;flex:1;min-height:0;margin:0 10px;border-radius:14px;overflow:hidden;background:#123f39}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+.ctl{padding:12px 14px 16px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px}
+.side{font-weight:800;font-size:17px;width:52px;text-align:center;padding:6px 0;border-radius:10px;background:var(--case2);opacity:.55;transition:opacity .1s,transform .1s}
+.side.on{opacity:1;transform:scale(1.08)}
+#sl-b.on{background:var(--grn)}#sl-c.on{background:var(--red)}
+#track{position:relative;height:64px;border-radius:32px;background:var(--case2);box-shadow:inset 0 3px 8px #0008;cursor:pointer;touch-action:none}
+#track::after{content:"";position:absolute;left:50%;top:14px;bottom:14px;width:2px;margin-left:-1px;background:#ffffff30}
+#knob{position:absolute;top:6px;width:52px;height:52px;margin-left:-26px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3c4,var(--yel) 55%,#c9931a);box-shadow:0 4px 0 #8a6410,0 6px 12px #0007;left:20%}
+#track:focus-visible{outline:3px solid var(--yel);outline-offset:3px}
+.ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;background:#0a3832e8}
+.ov[hidden]{display:none}
+.ov h2{margin:0;font-size:40px;line-height:1.05;color:var(--yel);font-weight:800}
+.ov p{margin:0;max-width:30ch;font-size:16px}
+.ov .big{font-size:52px;font-weight:800;line-height:1}
+.ov .big small{font-size:22px}
+button.go{font:800 20px "M PLUS Rounded 1c",sans-serif;color:#3b2a00;background:var(--yel);border:0;border-radius:14px;padding:14px 34px;min-height:52px;box-shadow:0 5px 0 #a87a12;cursor:pointer}
+button.go:active{transform:translateY(3px);box-shadow:0 2px 0 #a87a12}
+button.go:focus-visible,a.x:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.btns{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+a.x{display:inline-flex;align-items:center;gap:8px;font:800 18px "M PLUS Rounded 1c",sans-serif;color:#fff;background:#000;border-radius:14px;padding:14px 22px;min-height:52px;text-decoration:none;box-shadow:0 5px 0 #444}
+a.x:active{transform:translateY(3px);box-shadow:0 2px 0 #444}
+a.x svg{width:18px;height:18px;fill:#fff}
+.note{font-size:13px;opacity:.75}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>ビンカン</h1>
+    <div class="hud">
+      <span class="chip life" id="life" aria-label="ライフ"></span>
+      <span class="chip">ベスト <b id="hbest">0</b></span>
+      <span class="chip">きろく <b id="ok">0</b></span>
+    </div>
+  </header>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div class="ov" id="title">
+      <h2>ビンカン</h2>
+      <p>瓶と缶がどんどん落ちてくる。<br>スライダーを左右に動かして、<br>瓶は左の「びん」、缶は右の「かん」へ。<br>3回まちがえたら終わり。<br>どこまで記録を伸ばせるか！</p>
+      <button class="go" id="start">はじめる</button>
+      <p class="note">PC：← → キーでも動かせます</p>
+      <p class="note" id="best"></p>
+    </div>
+    <div class="ov" id="result" hidden>
+      <h2 id="rank">けっか</h2>
+      <div class="big"><span id="rOk">0</span><small> こ</small></div>
+      <p id="rDetail"></p>
+      <div class="btns">
+        <button class="go" id="again">もういちど</button>
+        <a class="x" id="share" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-6.4L6.4 22H3.3l7.3-8.3L2.9 2h6.4l4.4 5.8L18.9 2Zm-1.1 18.1h1.7L7.3 3.8H5.5l12.3 16.3Z"/></svg>でシェア</a>
+      </div>
+      <p class="note" id="rBest"></p>
+    </div>
+  </div>
+  <div class="ctl">
+    <div class="side on" id="sl-b">びん</div>
+    <div id="track" tabindex="0" role="slider" aria-label="仕分けスライダー" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><div id="knob"></div></div>
+    <div class="side" id="sl-c">かん</div>
+  </div>
+</div>
+<script>
+{
+const KEY = 'binkan-endless-best';
+const SHARE_URL = 'https://sigtanuki.github.io/binkan/';
+let best = 0; try { best = +localStorage.getItem(KEY) || 0; } catch (e) {}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const stage = document.getElementById('stage');
+const $ = id => document.getElementById(id);
+// 論理座標：幅360、高さは画面に合わせる
+let W = 360, H = 600, scale = 1;
+function resize(){
+  const r = stage.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
+  cv.width = r.width * dpr; cv.height = r.height * dpr;
+  scale = r.width / W; H = r.height / scale;
+  ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+  if (!running) draw(0);
+}
+const ro = new ResizeObserver(resize); ro.observe(stage);
+
+// ---- スライダー（0=びん, 1=かん）----
+let pos = 0, target = 0;
+const track = $('track'), knob = $('knob');
+function setPos(v){
+  target = Math.max(0, Math.min(1, v));
+}
+function knobFrom(e){
+  const r = track.getBoundingClientRect(), pad = 32;
+  setPos((e.clientX - r.left - pad) / (r.width - pad * 2));
+}
+let dragging = false;
+track.addEventListener('pointerdown', e => { dragging = true; track.setPointerCapture(e.pointerId); knobFrom(e); e.preventDefault(); });
+track.addEventListener('pointermove', e => { if (dragging) knobFrom(e); });
+const endDrag = () => dragging = false;
+track.addEventListener('pointerup', endDrag); track.addEventListener('pointercancel', endDrag);
+addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft' || e.key === 'a') { setPos(0); e.preventDefault(); }
+  if (e.key === 'ArrowRight' || e.key === 'd') { setPos(1); e.preventDefault(); }
+});
+function side(){ return pos < 0.5 ? 0 : 1; }
+function updKnob(){
+  const pad = 32, w = track.clientWidth - pad * 2;
+  knob.style.left = (pad + pos * w) + 'px';
+  track.setAttribute('aria-valuenow', side());
+  $('sl-b').classList.toggle('on', side() === 0);
+  $('sl-c').classList.toggle('on', side() === 1);
+}
+
+// ---- 音 ----
+let ac = null;
+function beep(f, d, type = 'square', vol = .08, f2){
+  if (!ac) return;
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d);
+}
+const sOk = k => { beep(k ? 990 : 660, .08); setTimeout(() => beep(k ? 1320 : 880, .1), 60); };
+const sNg = () => beep(180, .25, 'sawtooth', .07, 90);
+
+// ---- ゲーム状態 ----
+const LIFE = 3;
+let running = false, ending = false, items = [], fx = [], spawned = 0, done = 0, ok = 0, miss = 0, combo = 0, maxCombo = 0, spawnT = 0, last = 0, shake = 0;
+const geom = () => {
+  const binTop = H - 92, divY = binTop - 120;
+  return { cx: W / 2, divY, binTop, lx: 82, rx: W - 82 };
+};
+let order = [];
+function nextKind(){ // 同じ物が4連続以上にならないように
+  let k = Math.random() < .5 ? 0 : 1;
+  if (order.length >= 3 && order.slice(-3).every(x => x === k)) k = 1 - k;
+  order.push(k); return k;
+}
+function start(){
+  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) {}
+  items = []; fx = []; spawned = done = ok = miss = combo = maxCombo = 0; spawnT = .6; shake = 0; ending = false;
+  order = []; running = true;
+  $('title').hidden = true; $('result').hidden = true;
+  hud(); last = performance.now(); requestAnimationFrame(loop);
+}
+$('start').onclick = start; $('again').onclick = start;
+function hud(){
+  $('ok').textContent = ok; $('hbest').textContent = Math.max(best, ok);
+  $('life').innerHTML = '♥'.repeat(LIFE - miss) + '<i>♥</i>'.repeat(miss);
+}
+
+function loop(now){
+  if (!running) return;
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  step(dt); draw(dt);
+  requestAnimationFrame(loop);
+}
+function step(dt){
+  pos += (target - pos) * Math.min(1, dt * 22);
+  if (Math.abs(target - pos) < .002) pos = target;
+  updKnob();
+  const g = geom();
+  spawnT -= dt;
+  if (!ending && spawnT <= 0){
+    const i = spawned;
+    items.push({ k: nextKind(), d: Math.floor(Math.random() * 5), x: g.cx, y: -50, v: Math.min(620, 175 + i * 6), st: 0, t: 0, rot: (Math.random() - .5) * .4, spin: (Math.random() - .5) * 2 });
+    spawned++;
+    spawnT = Math.max(.3, .9 - i * .012);
+    if (i > 0 && i % 10 === 0) fx.push({ x: g.cx, y: 60, txt: 'スピードアップ！', c: '#7fe0ff', t: 0 });
+  }
+  for (const it of items){
+    if (it.st === 0){ // シュートを落下中
+      it.y += it.v * dt; it.rot += it.spin * dt;
+      if (it.y >= g.divY && !ending){
+        it.st = 1; it.to = side(); it.sx = it.x; it.sy = it.y;
+        it.good = it.to === it.k;
+      }
+    } else if (it.st === 1){ // 回収箱へ滑る
+      it.t += dt / .32;
+      const tx = it.to ? g.rx : g.lx, ty = g.binTop + 30, e = Math.min(1, it.t);
+      it.x = it.sx + (tx - it.sx) * e; it.y = it.sy + (ty - it.sy) * (e * e);
+      it.rot += (it.to ? 6 : -6) * dt;
+      if (it.t >= 1){
+        it.st = 2;
+        if (ending) continue;
+        done++;
+        if (it.good){ ok++; combo++; maxCombo = Math.max(maxCombo, combo); sOk(it.k); fx.push({ x: tx, y: g.binTop - 6, txt: combo >= 3 ? combo + 'れんぞく！' : 'OK', c: '#ffc93c', t: 0 }); }
+        else {
+          combo = 0; miss++; sNg(); shake = .25; fx.push({ x: tx, y: g.binTop - 6, txt: it.k ? 'それは缶！' : 'それは瓶！', c: '#ff8a7a', t: 0 });
+          const l = $('life'); l.classList.remove('hit'); void l.offsetWidth; l.classList.add('hit');
+        }
+        hud();
+        if (miss >= LIFE){ ending = true; setTimeout(finish, 900); }
+      }
+    }
+  }
+  items = items.filter(it => it.st < 2);
+  for (const f of fx) f.t += dt;
+  fx = fx.filter(f => f.t < .9);
+  shake = Math.max(0, shake - dt);
+}
+function finish(){
+  running = false;
+  const prev = best, rec = ok > best;
+  if (rec){ best = ok; try { localStorage.setItem(KEY, best); } catch (e) {} }
+  $('rank').textContent = rec ? 'しんきろく！' : 'ゲームオーバー';
+  $('rOk').textContent = ok;
+  $('rDetail').textContent = 'さいだい ' + maxCombo + ' れんぞく';
+  $('rBest').textContent = rec && prev > 0 ? 'まえのベストは ' + prev + ' こ' : 'じこベスト ' + best + ' こ';
+  $('best').textContent = 'じこベスト ' + best + ' こ';
+  const text = 'ビンカンで瓶と缶を' + ok + 'こ仕分けた！';
+  $('share').href = 'https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(SHARE_URL);
+  $('result').hidden = false;
+  draw(0);
+}
+
+// ---- 描画 ----
+function rr(x, y, w, h, r){ ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+// 瓶5種：w=胴の半幅 h=半高 nw=首の半幅 nl=首の長さ c=[暗,明,暗] ol=輪郭 cap=キャップ lab=ラベル[色,模様色,上端,高さ]
+const BOTTLES = [
+  { w: 14, h: 36, nw: 5, nl: 18, c: ['#1f7a46', '#62d08d', '#155a33'], ol: '#0b3b22', cap: '#e0b43a', lab: ['#fff6dc', '#1f7a46', 4, 16] },   // 緑の細長い瓶
+  { w: 13, h: 38, nw: 4, nl: 24, c: ['#6b3a12', '#b8732e', '#4f2a0c'], ol: '#2e1806', cap: '#c9ccd0', lab: ['#f2e2b8', '#c0392b', 6, 14] },  // 茶色の首長瓶
+  { w: 17, h: 30, nw: 7, nl: 12, c: ['#9fd8e0aa', '#e8fbffcc', '#7fc3ceaa'], ol: '#3f7f8a', cap: '#3c8fe0', lab: ['#3c8fe0', '#ffffff', 2, 12] }, // 透明な丸い瓶
+  { w: 11, h: 24, nw: 6, nl: 9, c: ['#5a2c0a', '#9a5a22', '#3f1e06'], ol: '#241003', cap: '#f0c02a', lab: ['#ffd84a', '#d33', -2, 14] },   // 小さな栄養ドリンク瓶
+  { w: 15, h: 30, nw: 12, nl: 6, c: ['#dfe6e8', '#ffffff', '#c7d0d3'], ol: '#7c8a8f', cap: '#f4f1e6', lab: ['#2f6fb5', '#ffffff', 0, 12] },  // 牛乳瓶
+];
+// 缶5種：w,h=半幅半高 c=[暗,明,暗] ol=輪郭 st=模様
+const CANS = [
+  { w: 18, h: 25, c: ['#a92a20', '#ff6a5a', '#8e2018'], ol: '#4d120d', st: 'wave', s: '#ffffff' },   // 赤い炭酸
+  { w: 18, h: 25, c: ['#1d4f9e', '#5d9cf0', '#163e7d'], ol: '#0c2347', st: 'band', s: '#ffffff' },   // 青いスポーツ飲料
+  { w: 16, h: 33, c: ['#8d9599', '#f1f4f5', '#7c8488'], ol: '#3d4447', st: 'band', s: '#e6a91e' },   // 銀のロング缶
+  { w: 16, h: 19, c: ['#2a2420', '#6a5a4e', '#1c1815'], ol: '#0d0b09', st: 'bean', s: '#e8892b' },   // 短いコーヒー缶
+  { w: 18, h: 25, c: ['#d89a12', '#ffd75a', '#b87e08'], ol: '#5e4004', st: 'dots', s: '#ff7a2f' },   // 黄色いジュース
+];
+function grad(w, c){
+  const g = ctx.createLinearGradient(-w, 0, w, 0);
+  g.addColorStop(0, c[0]); g.addColorStop(.38, c[1]); g.addColorStop(1, c[2]); return g;
+}
+function drawBottle(x, y, rot, d){
+  const p = BOTTLES[d], { w, h, nw, nl } = p, sy = -h + nl, by = sy + (w - nw) + 6;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  ctx.fillStyle = grad(w, p.c); ctx.strokeStyle = p.ol; ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-nw, -h); ctx.lineTo(nw, -h); ctx.lineTo(nw, sy);
+  ctx.quadraticCurveTo(w, sy + 3, w, by); ctx.lineTo(w, h - 6); ctx.quadraticCurveTo(w, h, w - 6, h);
+  ctx.lineTo(-w + 6, h); ctx.quadraticCurveTo(-w, h, -w, h - 6); ctx.lineTo(-w, by);
+  ctx.quadraticCurveTo(-w, sy + 3, -nw, sy); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = p.cap; rr(-nw - 1, -h - 6, nw * 2 + 2, 7, 2); ctx.fill(); ctx.stroke();
+  const [lc, mc, ly, lh] = p.lab;
+  ctx.fillStyle = lc; ctx.fillRect(-w + 1, ly, w * 2 - 2, lh);
+  ctx.fillStyle = mc;
+  if (d === 0) { ctx.beginPath(); ctx.ellipse(0, ly + lh / 2, w * .55, lh * .3, 0, 0, 7); ctx.fill(); }
+  else if (d === 1) { ctx.fillRect(-w + 1, ly + lh / 2 - 2, w * 2 - 2, 4); }
+  else if (d === 2) { for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.arc(i * 8, ly + lh / 2, 2.5, 0, 7); ctx.fill(); } }
+  else if (d === 3) { ctx.beginPath(); ctx.moveTo(-4, ly + 3); ctx.lineTo(4, ly + 3); ctx.lineTo(0, ly + lh - 2); ctx.fill(); }
+  else { ctx.font = '800 8px "M PLUS Rounded 1c",sans-serif'; ctx.textAlign = 'center'; ctx.fillText('MILK', 0, ly + lh - 3); }
+  ctx.fillStyle = '#ffffff80'; rr(-w + 4, by, 3.5, h - by - 6, 2); ctx.fill();
+  ctx.restore();
+}
+function drawCan(x, y, rot, d){
+  const p = CANS[d], { w, h } = p;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  ctx.strokeStyle = p.ol; ctx.lineWidth = 2;
+  ctx.fillStyle = grad(w, p.c); rr(-w, -h, w * 2, h * 2, 5); ctx.fill(); ctx.stroke();
+  ctx.save(); rr(-w, -h, w * 2, h * 2, 5); ctx.clip();
+  ctx.fillStyle = p.s; ctx.strokeStyle = p.s;
+  if (p.st === 'wave') { ctx.lineWidth = 5; ctx.beginPath(); for (let i = -w; i <= w; i += 2) ctx.lineTo(i, Math.sin(i / 5) * 4); ctx.stroke(); }
+  else if (p.st === 'band') { ctx.fillRect(-w, -h * .25, w * 2, h * .45); ctx.fillStyle = p.c[0]; ctx.beginPath(); ctx.arc(0, h * -.03, 5, 0, 7); ctx.fill(); }
+  else if (p.st === 'bean') { ctx.fillRect(-w, -h * .55, w * 2, 5); ctx.beginPath(); ctx.ellipse(0, h * .15, 6, 8, .4, 0, 7); ctx.fill(); ctx.strokeStyle = p.c[0]; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-3, h * .15 - 6); ctx.quadraticCurveTo(2, h * .15, -1, h * .15 + 7); ctx.stroke(); }
+  else { for (const [a, b, r] of [[-7, -8, 5], [6, 2, 6], [-4, 12, 4], [8, -14, 3]]) { ctx.beginPath(); ctx.arc(a, b, r, 0, 7); ctx.fill(); } }
+  ctx.restore();
+  ctx.strokeStyle = p.ol; ctx.lineWidth = 2;
+  const sg = grad(w, ['#8d9599', '#f1f4f5', '#7c8488']);
+  ctx.fillStyle = sg; rr(-w + 2, -h - 5, w * 2 - 4, 7, 3); ctx.fill(); ctx.stroke(); rr(-w + 2, h - 1, w * 2 - 4, 6, 3); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ffffff55'; rr(-w + 5, -h + 4, 3.5, h * 2 - 8, 2); ctx.fill();
+  ctx.restore();
+}
+function draw(){
+  const g = geom();
+  ctx.save();
+  if (shake > 0) ctx.translate((Math.random() - .5) * 10 * shake * 4, 0);
+  // 背景の壁
+  ctx.fillStyle = '#123f39'; ctx.fillRect(-10, 0, W + 20, H);
+  ctx.strokeStyle = '#ffffff0a'; ctx.lineWidth = 1;
+  for (let y = 20; y < H; y += 40){ ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  // 中央シュート
+  const cw = 64;
+  ctx.fillStyle = '#0b2e2a'; ctx.fillRect(g.cx - cw / 2, 0, cw, g.divY + 10);
+  ctx.fillStyle = '#ffffff12'; ctx.fillRect(g.cx - cw / 2, 0, 4, g.divY); ctx.fillRect(g.cx + cw / 2 - 4, 0, 4, g.divY);
+  // 斜めのシュート
+  ctx.lineCap = 'round'; ctx.lineWidth = 58; ctx.strokeStyle = '#0b2e2a';
+  ctx.beginPath(); ctx.moveTo(g.cx, g.divY); ctx.lineTo(g.lx, g.binTop + 10); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(g.cx, g.divY); ctx.lineTo(g.rx, g.binTop + 10); ctx.stroke();
+  // 判定ライン
+  ctx.setLineDash([6, 6]); ctx.strokeStyle = '#ffc93c66'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(g.cx - cw / 2 - 10, g.divY); ctx.lineTo(g.cx + cw / 2 + 10, g.divY); ctx.stroke(); ctx.setLineDash([]);
+  // 回収箱
+  const bin = (x, label, col, on) => {
+    ctx.fillStyle = '#00000040'; rr(x - 66, g.binTop + 6, 132, 90, 12); ctx.fill();
+    ctx.fillStyle = col; rr(x - 64, g.binTop, 128, 90, 12); ctx.fill();
+    ctx.fillStyle = '#00000030'; rr(x - 52, g.binTop + 10, 104, 16, 8); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = '800 26px "M PLUS Rounded 1c",sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(label, x, g.binTop + 60);
+    if (on){ ctx.strokeStyle = '#ffc93c'; ctx.lineWidth = 4; rr(x - 64, g.binTop, 128, 90, 12); ctx.stroke(); }
+  };
+  bin(g.lx, 'びん', '#2f8f57', side() === 0);
+  bin(g.rx, 'かん', '#c93a2e', side() === 1);
+  // 落下中・滑走中のアイテム
+  for (const it of items) (it.k ? drawCan : drawBottle)(it.x, it.y, it.rot, it.d);
+  // 分岐板（スライダーと連動）
+  const ang = (.6 - pos * 1.2); // 仕切りは流す方向と逆側へ倒れる（びん側なら右へ倒れて左の道を開ける）
+  ctx.save(); ctx.translate(g.cx, g.divY + 34); ctx.rotate(ang);
+  ctx.fillStyle = '#ffc93c'; ctx.strokeStyle = '#8a6410'; ctx.lineWidth = 2;
+  rr(-6, -76, 12, 80, 6); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.arc(g.cx, g.divY + 34, 9, 0, 7); ctx.fill();
+  ctx.fillStyle = '#8a6410'; ctx.beginPath(); ctx.arc(g.cx, g.divY + 34, 4, 0, 7); ctx.fill();
+  // 方向の矢印
+  ctx.fillStyle = '#ffc93c'; ctx.font = '800 22px "M PLUS Rounded 1c",sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(side() ? '→' : '←', g.cx + (side() ? 44 : -44), g.divY + 6);
+  // 文字エフェクト
+  for (const f of fx){
+    ctx.globalAlpha = 1 - f.t / .9; ctx.fillStyle = f.c; ctx.font = '800 18px "M PLUS Rounded 1c",sans-serif';
+    ctx.fillText(f.txt, f.x, f.y - f.t * 40);
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+if (best) $('best').textContent = 'じこベスト ' + best + ' こ';
+updKnob(); hud();
+}
+</script>
+</body>
+</html>
