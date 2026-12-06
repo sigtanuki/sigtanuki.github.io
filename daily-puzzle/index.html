@@ -6,8 +6,11 @@
 <title>Daily Puzzle｜日付が答えの毎日パズル</title>
 <meta name="description" content="10個のピースで盤面を埋めて、今日の月・日・曜日だけを空ける。毎日1問のカレンダーパズル。タイムを競ってXでシェアできます。">
 <meta name="theme-color" content="#6b4226">
-<link rel="icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-32.png">
 <link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Daily Puzzle">
 <!-- SNSで共有されたときのカード表示 -->
 <meta property="og:type" content="website">
 <meta property="og:title" content="Daily Puzzle">
@@ -203,6 +206,7 @@ h1{font-size:24px;line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:90
 <script>
 {
 const $=id=>document.getElementById(id);
+const GAME_URL='https://sigtanuki.github.io/daily-puzzle/';
 const APP=document.querySelector('.app');
 const WDJ=['日','月','火','水','木','金','土'],WDE=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 // board 7x8: months, days, weekdays, 3 decorative cells; null = outside
@@ -350,7 +354,11 @@ function applyTheme(){const t=th(),R=document.documentElement.style;R.setPropert
   const base=`linear-gradient(160deg,${t.f2},${t.f})`;
   R.setProperty('--fbg',t.fx==='pearl'?'linear-gradient(125deg,#f6f3f0 0%,#f5cfe0 18%,#fbeccb 34%,#cdeee6 50%,#cbdcfb 66%,#e3d0f7 82%,#f6f3f0 100%)':t.fx==='metal'?`linear-gradient(135deg,${t.f2} 0%,${t.f} 32%,${t.f2} 52%,${t.f} 78%,${t.f2} 100%)`:t.fx==='cyber'?`linear-gradient(rgba(0,229,255,.22) 1px,transparent 1px) 0 0/12px 12px,linear-gradient(90deg,rgba(255,43,214,.2) 1px,transparent 1px) 0 0/12px 12px,${base}`
     :motifTile(t)+(t.fx==='stars'?`radial-gradient(circle at 30% 40%,#fffd 0 1px,transparent 1.6px) 0 0/37px 41px,radial-gradient(circle at 70% 70%,#fff9 0 1px,transparent 1.5px) 0 0/53px 29px,`:'')+base)}
-function size(){const w=Math.min(innerWidth,520)-32-24,h=innerHeight-(S.clear?.date&&!S.play?330:300);C=Math.max(30,Math.min(60,Math.floor(Math.min(w/7,h/8))));TC=Math.max(11,Math.round(C*.36));document.documentElement.style.setProperty('--c',C+'px');document.documentElement.style.setProperty('--tc',TC+'px')}
+function setC(c){C=c;TC=Math.max(11,Math.round(C*.36));document.documentElement.style.setProperty('--c',C+'px');document.documentElement.style.setProperty('--tc',TC+'px')}
+function size(){const w=Math.min(innerWidth,520)-32-24,h=innerHeight-(S.clear?.date&&!S.play?330:300);setC(Math.max(30,Math.min(60,Math.floor(Math.min(w/7,h/8)))))}
+// while playing, shrink the board until the tray and the buttons also fit on one screen
+function fitScreen(){if(!S.play)return;const doc=document.documentElement;
+  for(let n=0;n<40&&doc.scrollHeight>innerHeight+1&&C>22;n++){setC(C-1);renderPieces(S.play.pieces);renderTray()}}
 function occ(skip){const o=new Map;for(const p of S.play.pieces)if(p.on&&p.id!==skip)for(const[x,y]of shape(p))o.set((p.x+x)+','+(p.y+y),p.id);return o}
 function fits(p,x,y){const o=occ(p.id);return shape(p).every(([a,b])=>ON(x+a,y+b)&&!o.has((x+a)+','+(y+b)))}
 function renderGrid(k){const tg=k?targets(k):[],yr=fromK(k||todayK()).getFullYear(),t=th(),mm=M(t),dc=inkOn(t.s)==='#ffffff'?t.i:t.f;let di=0;
@@ -360,7 +368,8 @@ function renderTray(){$('tray').innerHTML=S.play.pieces.filter(p=>!p.on).map(p=>
 function setHeader(k){const d=fromK(k);$('hdate').textContent=`${d.getMonth()+1}/${d.getDate()}(${WDJ[d.getDay()]})`;$('streak').textContent=curStreak();$('stCl').textContent=S.clears;$('stNh').textContent=S.nohint||0}
 const elapsed=pl=>Date.now()-pl.start+(pl.pen||0);
 function tick(){if(S.play)$('timer').textContent=fmt(elapsed(S.play))}
-function render(){
+function render(){draw();fitScreen()}
+function draw(){
   applyTheme();size();if(!$('sheet').hidden)renderSet();
   const t=todayK(),cl=S.clear,pl=S.play;
   $('board').classList.remove('win');
@@ -371,7 +380,7 @@ function render(){
   const d=new Date();$('cvM').textContent=`${d.getFullYear()}年${d.getMonth()+1}月`;$('cvD').textContent=`${d.getDate()}日（${WDJ[d.getDay()]}）`}
 function showClear(){const cl=S.clear,d=fromK(cl.date),t=fmt(cl.ms),st=curStreak();$('clear').hidden=false;$('ctime').textContent=t;
   $('cinfo').textContent=`${d.getMonth()+1}/${d.getDate()}(${WDJ[d.getDay()]})　連続 ${st} 日`+(cl.hints?`　ヒント ${cl.hints} 回`:'');
-  const txt=`Daily Puzzle ${d.getMonth()+1}/${d.getDate()}(${WDE[d.getDay()]})を ${t} でクリアしました${cl.hints?'！':'⭐'}`;$('share').href='https://x.com/intent/post?text='+encodeURIComponent(txt);
+  const txt=`Daily Puzzle ${d.getMonth()+1}/${d.getDate()}(${WDE[d.getDay()]})を ${t} でクリアしました${cl.hints?'！':'⭐'}`;$('share').href='https://x.com/intent/post?text='+encodeURIComponent(txt)+'&url='+encodeURIComponent(GAME_URL);
   $('cunlock').hidden=!cl.unlock;if(cl.unlock)$('cunlock').textContent=`新しいテーマ${cl.unlock}が使えるようになりました`;
   $('nextBtn').hidden=cl.date===todayK()}
 function renderSet(){const cur=th().id,mo=curMonth(),season=TH.find(t=>t.k==='season'&&t.u===mo);
@@ -471,6 +480,9 @@ addEventListener('keydown',e=>{if(e.key==='Escape'){$('sheet').hidden=true;$('he
 if(S.play&&S.play.date!==todayK())S.play=null;
 if(S.clear&&S.clear.date!==todayK())S.clear.fresh=false;
 addEventListener('resize',()=>{if(!drag)render()});
+// fonts change line heights, so fit the screen again once they arrive
+document.fonts?.ready.then(()=>{if(!drag)render()});
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 render();
 }
 </script>
