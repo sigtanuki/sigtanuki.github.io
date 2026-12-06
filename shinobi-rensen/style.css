@@ -115,6 +115,25 @@ h3 { font-size: 15px; color: var(--mute); margin: 20px 0 8px; }
 .item small { display: block; font-size: 11px; color: var(--mute); }
 .item b { font-size: 16px; }
 
+/* キャラ選択・記録のキャラ切り替え */
+.select .choices { justify-content: center; }
+.char-card { border-top-color: var(--accent); }
+.char-card.locked { cursor: default; opacity: .45; border-top-color: #555; }
+.char-card.locked:hover { transform: none; border-color: var(--line); }
+.char-name { display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: bold; }
+.char-best { font-size: 12px; color: var(--mute); margin-top: auto; }
+.char-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.btn.on { border-color: var(--accent); color: var(--accent); }
+.char-label { color: var(--mute); }
+
+/* 刀鍛冶：刀の強さの表示と炉の印（忍具ではないので掴めない） */
+.tool.kt-stat { display: flex; flex-direction: column; justify-content: center; gap: 1px; border-left-color: var(--special); font-size: 12px; line-height: 1.3; cursor: default; }
+.tool.kt-stat b { color: var(--gold); font-size: 15px; margin: 0 2px; }
+.tool.kt-stat small { color: var(--mute); font-size: 10px; }
+.tool.kt-stat .kt-l { color: var(--mute); font-size: 10px; }
+.tool.kt-ro { border-left-color: #e86a2a; cursor: default; }
+.tool.kt-ro small { color: #f0a070; font-size: 10px; }
+
 /* 中央画面 */
 .center { text-align: center; padding-top: 60px; }
 .center .log { text-align: left; max-width: 600px; margin: 24px auto 0; }
@@ -127,6 +146,7 @@ h3 { font-size: 15px; color: var(--mute); margin: 20px 0 8px; }
 .modal { position: fixed; inset: 0; background: #000a; display: flex; align-items: center; justify-content: center; z-index: 10; }
 .modal-body { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px 28px; max-width: 640px; max-height: 85vh; overflow-y: auto; line-height: 1.7; }
 .tcount.max { color: #f0a090; }
+.tcount .tmax { font-weight: normal; font-size: .8em; color: var(--mute); }
 .item .over { display: block; font-style: normal; font-size: 11px; color: #f0a090; }
 .kanpa { color: var(--green); font-size: 12px; margin-left: 4px; font-weight: normal; }
 .stolen { color: #f0a090; background: #4a2a2a; padding: 2px 8px; border-radius: 4px; }
@@ -183,7 +203,7 @@ button.chip { font: inherit; font-size: 12px; cursor: pointer; }
 .ev.warn { color: #f0a090; }
 
 /* ダメージ表示 */
-.dmgpop { position: absolute; left: 50%; top: 28%; transform: translateX(-50%); font-weight: bold; font-size: 24px; color: #ffd36a; text-shadow: 0 2px 4px #000; pointer-events: none; animation: dmgpop 1s ease-out forwards; }
+.dmgpop { position: absolute; left: 50%; top: 28%; transform: translateX(-50%); font-weight: bold; font-size: 24px; color: #ffd36a; text-shadow: 0 2px 4px #000; pointer-events: none; animation: dmgpop 1s ease-out both; }
 .dmgpop.zero { color: #aaa; }
 @keyframes dmgpop {
   0% { opacity: 0; transform: translate(-50%, 6px) scale(.8); }
@@ -299,6 +319,7 @@ body::before {
 .fchip.weak { color: #9fd8a8; border-color: #355a40; }
 .fchip.mute { color: var(--mute); }
 .fchip.poison { color: #d4b6ff; border-color: var(--poison); background: rgba(58, 42, 80, .9); }
+.fchip.smoke { color: #d8dce6; border-color: #6a6f7c; background: rgba(60, 64, 74, .9); }
 .fchip-icon { width: 16px; height: 16px; image-rendering: pixelated; }
 .foe .preview { top: -2px; right: auto; left: 50%; transform: translateX(-50%); z-index: 3; font-size: 12px; white-space: nowrap; background: rgba(0, 0, 0, .65); padding: 0 6px; border-radius: 4px; }
 .foe .dmgpop { top: 10%; z-index: 4; }
@@ -308,11 +329,11 @@ body::before {
   left: 6%; right: 6%; height: 10px; bottom: -2px; background: radial-gradient(rgba(240, 190, 70, .95), rgba(240, 190, 70, 0) 70%);
 }
 
-/* 撃破：灰色で倒れたまま残る。倒した瞬間は白く点滅してから沈む */
+/* 撃破：灰色で倒れたまま残る。倒した瞬間は白く点滅してから沈む
+   立ち絵の演出（被弾・毒・撃破・出現・復活）は game.js の spriteAnim() が時刻つきで直接指定する */
 .foe.dead { cursor: default; }
 .foe.dead .fsprite { filter: grayscale(1) brightness(.6); opacity: .55; transform: translateY(3px); }
 .foe.dead .fname, .foe.dead .fhp, .foe.dead .fchips { opacity: .45; }
-.foe.dying .fsprite { animation: foe-die .7s steps(1, end) forwards; }
 @keyframes foe-die {
   0% { filter: brightness(4); opacity: 1; transform: none; }
   20% { filter: none; }
@@ -321,9 +342,12 @@ body::before {
   80% { filter: grayscale(1) brightness(.8); opacity: .8; transform: translateY(1px); }
   100% { filter: grayscale(1) brightness(.6); opacity: .55; transform: translateY(3px); }
 }
+/* 多段の途中や毒で倒れる敵は、倒れる時刻（--dd）までは生きている見た目のまま */
+.foe.dead.die-later .fsprite { filter: none; opacity: 1; transform: none; }
+.foe.dead.die-later .fname, .foe.dead.die-later .fhp, .foe.dead.die-later .fchips { opacity: 1; animation: dead-dim 0s var(--dd) forwards; }
+@keyframes dead-dim { to { opacity: .45; } }
 
 /* 被弾：白く光って揺れる */
-.foe.hit .fsprite { animation: foe-hit .4s linear; }
 @keyframes foe-hit {
   0% { filter: brightness(4); transform: translateX(0); }
   15% { transform: translateX(-4px); }
@@ -334,10 +358,18 @@ body::before {
   100% { filter: none; transform: none; }
 }
 
+/* 毒：直撃のあと遅れて紫に光る。数字も紫で少し下に出る */
+@keyframes foe-phit {
+  0% { filter: sepia(1) hue-rotate(230deg) saturate(4) brightness(1.4); transform: scale(1.06, .94); }
+  50% { filter: sepia(1) hue-rotate(230deg) saturate(4) brightness(1.1); transform: none; }
+  100% { filter: none; transform: none; }
+}
+.dmgpop.psn { color: #cfa6ff; top: 36%; }
+.foe .dmgpop.psn { top: 26%; }
+.dmgpop.psn.zero { color: #aaa; }
+
 /* 出現（子蜘蛛）・復活（不死者） */
-.foe.spawn .fsprite { animation: foe-spawn .35s ease-out; }
 @keyframes foe-spawn { from { transform: scale(.2) translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
-.foe.revive .fsprite { animation: foe-revive .8s ease-out; }
 @keyframes foe-revive { 0% { filter: brightness(3) sepia(1) hue-rotate(60deg); transform: translateY(6px); } 100% { filter: none; transform: none; } }
 
 /* 盾に守られている：青い膜 */
@@ -355,12 +387,12 @@ body::before {
 .bub.b3 { left: 72%; width: 5px; height: 5px; animation-delay: 1.05s; }
 @keyframes bub-rise { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(-46px); opacity: 0; } }
 
-/* 煙玉：フィールドに網掛け（重ねるほど濃く） */
-.field.smoky::after {
-  content: ""; position: absolute; inset: 0; z-index: 5; pointer-events: none; border-radius: 10px; opacity: var(--smoke);
-  background: repeating-conic-gradient(rgba(210, 215, 228, .22) 0 25%, transparent 0 50%) 0 0 / 4px 4px;
+/* 煙玉・煙幕：かかっている敵ごとに網掛け（重ねるほど濃く） */
+.fsmoke {
+  position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: 8px; opacity: var(--smoke);
+  background: repeating-conic-gradient(rgba(210, 215, 228, .3) 0 25%, transparent 0 50%) 0 0 / 4px 4px;
 }
-.field.smoke-new::after { animation: smoke-in .6s ease-out; }
+.foe.smoke-new .fsmoke { animation: smoke-in .6s ease-out; }
 @keyframes smoke-in { from { opacity: 0; transform: scale(1.04); } }
 
 @media (max-width: 600px) {
@@ -412,11 +444,60 @@ body::before {
   .inv-foot { gap: 6px; margin-top: 6px; }
   .tool.surrender { min-height: 46px; }
   /* 報酬・宝具：枠を低く、複数の忍具は横に並べる */
-  .choices { gap: 8px; }
+  /* 枠の高さは一番高いものにそろえる（説明の長さで高さが変わらないように） */
+  .choices { gap: 8px; display: grid; grid-auto-rows: 1fr; }
   .choice { position: relative; flex: none; flex-direction: row; gap: 8px; padding: 8px 10px; }
   .choice:hover { transform: none; }
   .choice .grp { position: absolute; top: 3px; right: 8px; font-size: 10px; }
   .choice .item { flex: 1 1 0; min-width: 0; gap: 6px; line-height: 1.35; }
   .choice .item b { font-size: 14px; }
   .choice .item small { font-size: 10.5px; }
+  .choice.char-card { flex-direction: column; gap: 4px; }
+  .char-name { font-size: 17px; white-space: nowrap; }
 }
+
+/* 花火師：炸薬・炸裂 */
+.fchip.charge { color: #ffd08a; border-color: #c8742a; background: rgba(90, 50, 20, .9); }
+.dmgpop.brst { color: #ffb347; font-size: 1.15em; top: 30%; }
+.foe .dmgpop.brst { top: 20%; }
+.fburst {
+  position: absolute; left: 50%; top: 40%; z-index: 3; width: 70px; height: 70px; margin: -35px 0 0 -35px; pointer-events: none; border-radius: 50%;
+  background: radial-gradient(circle, #fff6c8 0 18%, #ffb347 30%, rgba(230, 80, 40, .7) 50%, transparent 70%);
+  animation: fburst .45s ease-out both;
+}
+@keyframes fburst { 0% { opacity: 0; transform: scale(.2); } 1% { opacity: 1; transform: scale(.3); } 60% { opacity: .9; transform: scale(1.1); } 100% { opacity: 0; transform: scale(1.3); } }
+.battle-info .firemul { color: #ffb347; font-weight: bold; }
+.battle-info .fuse { color: #ffd08a; }
+
+/* コレクション（図鑑・実績） */
+.coll { max-width: 900px; margin: 0 auto; }
+.coll h3 { margin: 14px 0 6px; font-size: 14px; color: var(--mute); }
+.coll-menu { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.coll-menu .choice { max-width: none; border-top-color: var(--accent); }
+.coll-item b { font-size: 16px; }
+.dex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.dex-card {
+  background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 4px;
+  display: flex; flex-direction: column; align-items: center; gap: 6px; font: inherit; font-size: 12px; cursor: pointer; text-align: center;
+}
+button.dex-card:hover { border-color: var(--text); }
+.dex-card.unknown { cursor: default; color: var(--mute); }
+.dex-card.unknown img { filter: brightness(0); opacity: .35; }
+.dex-card.boss { border-color: #8a6a2a; }
+.dex-icon { width: 40px; height: 40px; image-rendering: pixelated; }
+.dex-art { height: 56px; max-width: 80px; object-fit: contain; image-rendering: pixelated; }
+.ach-list { display: flex; flex-direction: column; gap: 4px; }
+.ach { display: grid; grid-template-columns: 22px 9em 1fr auto; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; font-size: 13px; }
+.ach .ach-mark { color: var(--mute); }
+.ach.got { border-color: #8a6a2a; }
+.ach.got .ach-mark { color: var(--gold); }
+@media (max-width: 600px) { .ach { grid-template-columns: 22px 1fr; } .ach > .mute, .ach > small { grid-column: 2; } }
+#toasts { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 100; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.toast {
+  background: rgba(30, 26, 18, .96); border: 1px solid var(--gold); border-radius: 8px; padding: 8px 16px; min-width: 220px; text-align: center;
+  display: flex; flex-direction: column; animation: toast 4.2s ease both; box-shadow: 0 4px 16px #0008;
+}
+.toast small { color: var(--gold); font-size: 11px; }
+.toast b { font-size: 15px; }
+.toast span { font-size: 12px; color: var(--mute); }
+@keyframes toast { 0% { opacity: 0; transform: translateY(-10px); } 8%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }

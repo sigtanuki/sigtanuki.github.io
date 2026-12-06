@@ -1,10 +1,10 @@
 // 忍び連戦 — BGM
-// bgm/ フォルダに「場面名.mp3」を置くと、その場面で流れる。無い場面は代わりの曲（FALLBACK）を順に探す
-//   title  : タイトル・報酬・宝具選択など戦闘以外
-//   battle : 通常戦（1〜10戦）
-//   extra  : 11戦目以降の通常戦
+// bgm/ フォルダに「場面名.mp3」（FILES に書いた曲はそのファイル）を置くと、その場面で流れる。無い場面は代わりの曲（FALLBACK）を順に探す
+//   title  : タイトル・クリア・ゲームオーバーなど
+//   battle : 通常戦（1〜10戦）と、その間の報酬・宝具・秘伝選び
+//   extra  : 11戦目以降の通常戦と、その間の報酬選び
 //   boss   : 強敵戦
-// 今は title.mp3 だけ置いてあるので、どの場面でも title が流れる
+// 今は title.mp3 と battle.wav（Bit Beats で作った曲）を置いてある。extra・boss は battle が流れる
 const BGM = (() => {
   const KEY = 'shinobi-rensen-bgm';
   const FALLBACK = { title: ['title'], battle: ['battle', 'title'], extra: ['extra', 'battle', 'title'], boss: ['boss', 'battle', 'title'] };
@@ -22,6 +22,13 @@ const BGM = (() => {
   const LOOP_LEN = {
     title: 36.455714 // 魔王魂 8bit27：37秒あたりからフェードアウトするので、その手前で頭に戻す（波形を照合して求めた値）
   };
+  // mp3 以外のファイルを使う曲
+  const FILES = { battle: 'battle.wav' };
+  // 曲ごとの「2周目からの戻り先」（秒）。イントロ付きの曲用。ループの終わりはファイルの最後
+  // battle：Bit Beats の「イントロ＋ループ1周」書き出し。テンポ140・4拍子で、頭の4小節がイントロ（16拍 = 6.857秒）
+  const LOOP_START = { battle: 16 * 60 / 140 };
+  // 曲ごとの音量の倍率。曲どうしの大きさをそろえる（battle は title より平均で約6dB小さいので約2倍）
+  const TRACK_GAIN = { battle: 1.9 };
 
   function ensure() {
     if (!ctx) {
@@ -39,7 +46,7 @@ const BGM = (() => {
   function load(name) {
     if (name in buffers) return Promise.resolve(buffers[name]);
     // ファイルが無い（404）ときだけ「無し」と覚える。通信の失敗なら次の機会に読み直す
-    const p = fetch(`bgm/${name}.mp3`)
+    const p = fetch(`bgm/${FILES[name] || name + '.mp3'}`)
       .then(r => (r.ok ? r.arrayBuffer() : null))
       .then(ab => (ab ? new Promise((res, rej) => ctx.decodeAudioData(ab, res, rej)) : null))
       .then(buf => (buffers[name] = buf))
@@ -95,13 +102,15 @@ const BGM = (() => {
       const r = loopRange(track.buf);
       const len = LOOP_LEN[track.name];
       if (r && len && r.start + len < track.buf.duration) r.end = r.start + len;
+      const ls = LOOP_START[track.name];
+      if (r && ls != null && ls < track.buf.duration - 1) { r.start = ls; r.end = track.buf.duration; }
       ranges[track.name] = r;
     }
     const range = ranges[track.name];
     if (range) { src.loopStart = range.start; src.loopEnd = range.end; }
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, ctx.currentTime);
-    gain.gain.linearRampToValueAtTime(1, ctx.currentTime + FADE);
+    gain.gain.linearRampToValueAtTime(TRACK_GAIN[track.name] || 1, ctx.currentTime + FADE);
     src.connect(gain).connect(master);
     src.start();
     current = { name: track.name, src, gain };
